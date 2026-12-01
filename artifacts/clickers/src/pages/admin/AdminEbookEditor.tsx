@@ -68,7 +68,7 @@ export function AdminEbookEditor() {
   const [bulkRawText, setBulkRawText] = useState('');
   const [bulkParsed, setBulkParsed] = useState<ReturnType<typeof parseBulkManuscript>>([]);
   const [bulkReplaceExisting, setBulkReplaceExisting] = useState(false);
-  const [bulkStatus, setBulkStatus] = useState<'draft' | 'published'>('draft');
+  const [bulkStatus, setBulkStatus] = useState<'draft' | 'published'>('published');
   const [importingBulk, setImportingBulk] = useState(false);
 
   // Access manager state
@@ -872,23 +872,96 @@ export function AdminEbookEditor() {
               </div>
             </div>
           ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-16 text-center">
-              <BookOpen size={44} className="mx-auto text-slate-600 mb-4" />
-              <h3 className="text-lg font-black text-white mb-2">ابدأ ببناء محتوى الكتاب الإلكتروني</h3>
-              <p className="text-sm text-slate-400 mb-6">يمكنك إنشاء فصل جديد يدوياً أو لصق نص الكتاب بالكامل لتقسيمه تلقائياً.</p>
-              <div className="flex flex-wrap justify-center gap-3">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                <div>
+                  <h3 className="text-lg font-black text-white flex items-center gap-2">
+                    <BookOpen size={20} className="text-amber-400" />
+                    <span>الصق محتوى الكتاب الإلكتروني هنا أو ابدأ بفصل جديد</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    يمكنك لصق النص الكامل الآن وحفظه مباشرة (أو تقسيمه تلقائياً إلى فصول عند وجود عناوين مثل "الفصل الأول" أو "Chapter 1").
+                  </p>
+                </div>
                 <button
                   onClick={handleAddChapter}
-                  className="px-6 py-3 rounded-xl bg-amber-500 text-slate-950 font-black text-xs"
+                  className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 font-black text-xs flex items-center gap-1.5"
                 >
-                  + إضافة فصل جديد
+                  <Plus size={14} />
+                  <span>فتح محرر الفصل الأول المنسق</span>
                 </button>
-                <button
-                  onClick={() => setShowBulkImport(true)}
-                  className="px-6 py-3 rounded-xl bg-violet-600 text-white font-black text-xs"
-                >
-                  استيراد نص كامل وتقسيمه لفصول
-                </button>
+              </div>
+
+              <textarea
+                value={bulkRawText}
+                onChange={(e) => setBulkRawText(e.target.value)}
+                rows={14}
+                placeholder="الصق محتوى الكتاب هنا بالكامل (أو اكتب الفصل الأول)...
+إذا كان النص مقسماً بعناوين مثل:
+الفصل الأول: ...
+الفصل الثاني: ...
+فسيتم تقسيمه تلقائياً، وإلا سيُحفظ كفصل أول جاهز للقراءة."
+                className="w-full p-4 rounded-2xl bg-slate-950 border border-slate-800 text-white text-sm leading-relaxed focus:outline-none focus:border-amber-500 font-arabic"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-xs text-slate-300">
+                  <span>حالة النشر عند الحفظ:</span>
+                  <select
+                    value={bulkStatus}
+                    onChange={(e) => setBulkStatus(e.target.value as any)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-white font-bold"
+                  >
+                    <option value="published">نشر فوراً للقراء (Published)</option>
+                    <option value="draft">حفظ كمسودة (Draft)</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    disabled={!bulkRawText.trim()}
+                    onClick={() => {
+                      handleBulkAnalyze();
+                      setShowBulkImport(true);
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-violet-600/25 border border-violet-500/40 text-violet-300 hover:bg-violet-600/40 font-bold text-xs disabled:opacity-40"
+                  >
+                    معاينة التقسيم إلى فصول
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!bulkRawText.trim() || importingBulk}
+                    onClick={async () => {
+                      const parsed = parseBulkManuscript(bulkRawText);
+                      if (parsed.length === 0) return;
+                      setImportingBulk(true);
+                      try {
+                        await ebookApi.bulkImportChapters(bookId, {
+                          replaceExisting: false,
+                          status: bulkStatus,
+                          chapters: parsed.map((ch) => ({
+                            title_ar: ch.title_ar,
+                            title_en: ch.title_en,
+                            content_html: ch.content_html,
+                            direction: ch.direction,
+                          })),
+                        });
+                        toast({ title: `تم حفظ المحتوى (${parsed.length} فصل) بنجاح!` });
+                        setBulkRawText('');
+                        await loadWorkspace();
+                      } catch (err: any) {
+                        toast({ title: err?.message || 'فشل حفظ المحتوى', variant: 'destructive' });
+                      } finally {
+                        setImportingBulk(false);
+                      }
+                    }}
+                    className="px-7 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs disabled:opacity-40 flex items-center gap-2"
+                  >
+                    <Save size={14} />
+                    <span>{importingBulk ? 'جاري الحفظ...' : 'حفظ المحتوى الآن'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}

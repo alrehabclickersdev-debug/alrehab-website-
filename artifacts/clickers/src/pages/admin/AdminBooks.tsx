@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { Plus, Pencil, Trash2, Search, Star, BookOpen, Tablet } from 'lucide-react';
 import { AdminLayout, AdminPageHeader } from '@/components/admin/AdminLayout';
 import { useBooks, useDeleteBook, useUpsertBook, useAuthors, useUpsertAuthor, useWorlds } from '@/services/supabase.hooks';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { useToast } from '@/hooks/use-toast';
 import { ebookApi } from '@/services/ebook.api';
 import { ImageUpload } from '@/components/ImageUpload';
 import { UploadResult } from '@/services/upload';
@@ -18,6 +19,10 @@ function BookFormModal({ book, onClose }: { book?: Record<string, unknown> | nul
   const upsert = useUpsertBook();
   const upsertAuthor = useUpsertAuthor();
   const { isRTL } = useLanguage();
+  const { toast } = useToast();
+  const [, navigate] = useLocation();
+  const openEditorAfterSaveRef = useRef<boolean>(false);
+  const wasAlreadyEbook = Boolean(book?.ebook_available);
   const [form, setForm] = useState<Record<string, unknown>>({
     title_ar: '', title_en: '', author_id: '', world_id: '', cover_url: '',
     image_public_id: '', image_storage_type: 'local',
@@ -85,24 +90,45 @@ function BookFormModal({ book, onClose }: { book?: Record<string, unknown> | nul
     payload.ebook_status = (payload.ebook_status as string) || 'draft';
     payload.format = physAvail && ebookAvail ? 'both' : ebookAvail ? 'digital' : 'physical';
 
-    const saved = await upsert.mutateAsync(payload) as any;
+    try {
+      const saved = await upsert.mutateAsync(payload) as any;
 
-    if (saved?.id) {
-      try {
-        await ebookApi.updateAdminEbookSettings(saved.id, {
-          physical_available: physAvail,
-          price: Number(payload.price || 0),
-          ebook_available: ebookAvail,
-          ebook_price: ebookPriceVal,
-          bundle_price: bundlePriceVal,
-          ebook_status: (payload.ebook_status as any) || 'draft',
-          language: (payload.language as any) || 'ar',
-        });
-      } catch {
-        // Non-blocking if backend not running during initial book metadata save
+      if (saved?.id) {
+        try {
+          await ebookApi.updateAdminEbookSettings(saved.id, {
+            physical_available: physAvail,
+            price: Number(payload.price || 0),
+            ebook_available: ebookAvail,
+            ebook_price: ebookPriceVal,
+            bundle_price: bundlePriceVal,
+            ebook_status: (payload.ebook_status as any) || 'draft',
+            language: (payload.language as any) || 'ar',
+          });
+        } catch {
+          // Non-blocking if backend not running during initial book metadata save
+        }
       }
+
+      const shouldOpenEditor =
+        ebookAvail &&
+        saved?.id &&
+        (openEditorAfterSaveRef.current || !book || !wasAlreadyEbook);
+
+      openEditorAfterSaveRef.current = false;
+      onClose();
+
+      if (shouldOpenEditor && saved?.id) {
+        toast({
+          title: 'تم حفظ الكتاب — جاري فتح محرر الكتاب الإلكتروني',
+          description: 'يمكنك الآن لصق محتوى الكتاب وتقسيم الفصول وحفظها.',
+        });
+        navigate(`/admin/books/${saved.id}/ebook`);
+      } else {
+        toast({ title: book ? 'تم حفظ التعديلات بنجاح' : 'تمت إضافة الكتاب بنجاح' });
+      }
+    } catch (err: any) {
+      toast({ title: err?.message || 'حدث خطأ أثناء حفظ الكتاب', variant: 'destructive' });
     }
-    onClose();
   };
 
   return (
@@ -336,12 +362,34 @@ function BookFormModal({ book, onClose }: { book?: Record<string, unknown> | nul
             ))}
           </div>
 
-          <div className="md:col-span-2 flex gap-4 justify-end pt-6 border-t border-slate-800">
+          <div className="md:col-span-2 flex flex-wrap gap-3 justify-end pt-6 border-t border-slate-800">
             <button type="button" onClick={onClose} className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl transition-all text-sm">
               إلغاء
             </button>
-            <button type="submit" disabled={upsert.isPending} className="px-8 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl transition-all text-sm shadow-lg shadow-amber-500/20 disabled:opacity-50">
-              {upsert.isPending ? 'جاري الحفظ...' : (book ? 'حفظ التعديلات' : 'إضافة الكتاب')}
+            {Boolean(form.ebook_available) && Boolean(book?.id) && wasAlreadyEbook && (
+              <button
+                type="submit"
+                disabled={upsert.isPending}
+                onClick={() => { openEditorAfterSaveRef.current = true; }}
+                className="px-6 py-3 bg-violet-600 hover:bg-violet-500 text-white font-black rounded-xl transition-all text-sm shadow-lg shadow-violet-600/20 disabled:opacity-50 flex items-center gap-2"
+              >
+                <BookOpen size={16} />
+                <span>حفظ وفتح محرر المحتوى (لصق الكتاب)</span>
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={upsert.isPending}
+              onClick={() => {
+                openEditorAfterSaveRef.current = Boolean(form.ebook_available) && (!book || !wasAlreadyEbook);
+              }}
+              className="px-8 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl transition-all text-sm shadow-lg shadow-amber-500/20 disabled:opacity-50"
+            >
+              {upsert.isPending
+                ? 'جاري الحفظ...'
+                : Boolean(form.ebook_available) && (!book || !wasAlreadyEbook)
+                  ? 'حفظ وفتح محرر الكتاب الإلكتروني'
+                  : (book ? 'حفظ التعديلات' : 'إضافة الكتاب')}
             </button>
           </div>
         </form>
