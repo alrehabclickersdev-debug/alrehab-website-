@@ -195,7 +195,7 @@ export function MyLibraryPage() {
                 ? (language === 'ar' ? item.book.authors.name_ar : item.book.authors.name_en)
                 : (isRTL ? 'دار الرحاب' : 'Dar Al-Rehab');
               const pct = Math.round(Number(item.progress?.progress_percent || 0));
-              const hasStarted = pct > 0 || Boolean(item.progress?.chapter_id);
+              const hasStarted = pct > 0 || Number(item.progress?.char_offset || 0) > 0;
 
               return (
                 <motion.div
@@ -238,9 +238,11 @@ export function MyLibraryPage() {
                       <div className="mt-3">
                         <div className="flex items-center justify-between text-[11px] font-bold mb-1">
                           <span className="text-[#8B5A65]">
-                            {item.progress?.chapter_number
-                              ? `${isRTL ? 'الفصل' : 'Ch.'} ${item.progress.chapter_number}`
-                              : (isRTL ? 'لم يبدأ بعد' : 'Not started')}
+                            {pct >= 98
+                              ? (isRTL ? 'مكتمل' : 'Completed')
+                              : hasStarted
+                                ? (isRTL ? 'قيد القراءة' : 'In Progress')
+                                : (isRTL ? 'لم يبدأ بعد' : 'Not started')}
                           </span>
                           <span className="text-[#8B0025]">{pct}%</span>
                         </div>

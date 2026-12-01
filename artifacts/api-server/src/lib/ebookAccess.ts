@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AuthenticatedUser } from "../middleware/auth";
+import { countWords, detectTextDirection, extractEmbeddedImageUrls, stripHtmlToText } from "./htmlSanitizer";
 import { logger } from "./logger";
 
 export interface BookAccessCheck {
@@ -15,7 +16,7 @@ export interface BookAccessCheck {
  * Checks whether `authUser` can access the requested ebook.
  * - Regular users require: active non-revoked ownership + book.ebook_available = true
  *   + edition published (or book.ebook_status === 'published') + book.status === 'published'.
- * - Verified admins with `preview = true` can read draft/unpublished books & chapters.
+ * - Verified admins with `preview = true` can read draft/unpublished books.
  * - Never reveals detailed differences between "nonexistent" and "unauthorized" to callers.
  */
 export async function checkEbookAccess(
@@ -70,15 +71,16 @@ export async function checkEbookAccess(
 }
 
 /**
- * Recalculates total word count and estimated reading minutes for an ebook edition.
+ * Recalculates total word count and estimated reading minutes from the single ebook_documents row.
  */
 export async function recalculateEditionMetrics(supabase: SupabaseClient, bookId: string) {
-  const { data: chapters } = await supabase
-    .from("ebook_chapters")
-    .select("word_count, status")
-    .eq("book_id", bookId);
+  const { data: doc } = await supabase
+    .from("ebook_documents")
+    .select("word_count")
+    .eq("book_id", bookId)
+    .maybeSingle();
 
-  const totalWords = (chapters || []).reduce((acc: number, ch: any) => acc + Number(ch.word_count || 0), 0);
+  const totalWords = Number(doc?.word_count || 0);
   const estimatedReadMinutes = totalWords > 0 ? Math.max(1, Math.ceil(totalWords / 180)) : 0;
 
   await supabase
@@ -90,6 +92,112 @@ export async function recalculateEditionMetrics(supabase: SupabaseClient, bookId
     .eq("book_id", bookId);
 
   return { totalWords, estimatedReadMinutes };
+}
+
+/**
+ * Loads the single continuous ebook document from `ebook_documents`.
+ * If `ebook_documents` does not yet have a row for this book (e.g. legacy chapters existed),
+ * safely merges any legacy chapters/sections in order into a single document without data loss.
+ */
+export async function resolveOrBackfillDocument(
+  supabase: SupabaseClient,
+  bookId: string,
+  book?: any,
+  edition?: any,
+  includeDrafts = false
+) {
+  const { data: existingDoc, error: docErr } = await supabase
+    .from("ebook_documents")
+    .select("*")
+    .eq("book_id", bookId)
+    .maybeSingle();
+
+  if (!docErr && existingDoc && existingDoc.content_html && existingDoc.content_html.trim().length > 0) {
+    return existingDoc;
+  }
+
+  // Fallback check: safely merge any legacy chapters if present
+  try {
+    const { data: legacyChapters } = await supabase
+      .from("ebook_chapters")
+      .select("id, chapter_number, sort_order, title_ar, title_en, content_html, status")
+      .eq("book_id", bookId)
+      .order("sort_order", { ascending: true })
+      .order("chapter_number", { ascending: true });
+
+    if (legacyChapters && legacyChapters.length > 0) {
+      const eligibleChapters = includeDrafts
+        ? legacyChapters
+        : legacyChapters.filter((ch: any) => ch.status === "published");
+
+      if (eligibleChapters.length === 0) {
+        return null;
+      }
+
+      const mergedHtml = eligibleChapters
+        .map((ch: any) => {
+          const title = (ch.title_ar || ch.title_en || "").trim();
+          const heading = title ? `<h2>${title}</h2>\n` : "";
+          return `${heading}${ch.content_html || ""}`;
+        })
+        .join("\n<hr />\n");
+
+      const wordCount = countWords(mergedHtml);
+      const direction = edition?.default_direction || detectTextDirection(mergedHtml);
+      const status = edition?.status || book?.ebook_status || "draft";
+
+      // Only persist automatic backfill into ebook_documents if no draft chapters were skipped,
+      // so unpublished legacy draft chapters remain available for the admin editor.
+      const hasSkippedDrafts = !includeDrafts && eligibleChapters.length < legacyChapters.length;
+
+      if (!docErr && !hasSkippedDrafts) {
+        const { data: backfilled } = await supabase
+          .from("ebook_documents")
+          .upsert(
+            {
+              book_id: bookId,
+              edition_id: edition?.id || null,
+              content_html: mergedHtml,
+              content_text: stripHtmlToText(mergedHtml),
+              content_format: "html",
+              content_version: 1,
+              direction,
+              word_count: wordCount,
+              status,
+              embedded_images: extractEmbeddedImageUrls(mergedHtml),
+            },
+            { onConflict: "book_id" }
+          )
+          .select()
+          .single();
+
+        if (backfilled) {
+          await recalculateEditionMetrics(supabase, bookId);
+          return backfilled;
+        }
+      }
+
+      return {
+        id: existingDoc?.id || `virtual-${bookId}`,
+        book_id: bookId,
+        edition_id: edition?.id || null,
+        content_html: mergedHtml,
+        content_text: stripHtmlToText(mergedHtml),
+        content_format: "html",
+        content_version: 1,
+        direction,
+        word_count: wordCount,
+        status,
+        cover_url: book?.cover_url || null,
+        embedded_images: extractEmbeddedImageUrls(mergedHtml),
+        updated_at: new Date().toISOString(),
+      };
+    }
+  } catch {
+    // Legacy tables may not exist in fresh installations — safely ignore
+  }
+
+  return existingDoc || null;
 }
 
 /**
@@ -173,7 +281,6 @@ export async function fulfillOrRevokeOrder(
       throw ownErr;
     }
 
-    // Keep legacy user_library in sync for digital/both items
     const libraryRows = digitalBookItems.map((item: any) => ({
       user_id: order.user_id,
       book_id: item.book_id,

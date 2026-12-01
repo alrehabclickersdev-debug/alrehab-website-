@@ -348,3 +348,95 @@ body {
   }
 }
 
+/* Word / Printed Book Prose Typography (shared identically by offscreen measure host and visible page) */
+.reader-book-prose {
+  box-sizing: border-box;
+  font-variant-numeric: lining-nums;
+  text-rendering: optimizeLegibility;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.reader-book-prose > :first-child {
+  margin-top: 0 !important;
+}
+
+.reader-book-prose > :last-child {
+  margin-bottom: 0 !important;
+}
+
+.reader-book-prose p {
+  margin-top: 0;
+  margin-bottom: 0.65em;
+  text-align: justify;
+  text-align-last: start;
+}
+
+.reader-book-prose h1 {
+  font-size: 1.5em;
+  font-weight: 800;
+  line-height: 1.35;
+  margin-top: 0.55em;
+  margin-bottom: 0.5em;
+}
+
+.reader-book-prose h2 {
+  font-size: 1.28em;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-top: 0.5em;
+  margin-bottom: 0.45em;
+}
+
+.reader-book-prose h3 {
+  font-size: 1.12em;
+  font-weight: 700;
+  line-height: 1.45;
+  margin-top: 0.45em;
+  margin-bottom: 0.35em;
+}
+
+.reader-book-prose blockquote {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 1em;
+  margin: 0.65em 0;
+  opacity: 0.92;
+  font-style: italic;
+}
+
+.reader-book-prose ul,
+.reader-book-prose ol {
+  padding-inline-start: 1.5em;
+  margin: 0.6em 0;
+}
+
+.reader-book-prose ul {
+  list-style-type: disc;
+}
+
+.reader-book-prose ol {
+  list-style-type: decimal;
+}
+
+.reader-book-prose hr {
+  border: 0;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.2;
+  margin: 0.85em auto;
+  width: 36%;
+}
+
+.reader-book-prose .ebook-scene-spacer {
+  height: 0.7em;
+}
+
+.reader-book-prose img {
+  max-height: 44vh;
+  max-width: 100%;
+  height: auto;
+  margin: 0.7em auto;
+  border-radius: 0.75rem;
+  display: block;
+}
+

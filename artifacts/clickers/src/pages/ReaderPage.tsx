@@ -2,18 +2,23 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useRoute, Link, useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  BookOpen, Bookmark, BookmarkCheck, ArrowLeft, ArrowRight,
-  ChevronLeft, ChevronRight, Settings, List, X, Minus, Plus,
-  Maximize2, Minimize2, Lock, ShieldAlert, Clock, Type
+  BookOpen, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight,
+  Settings, X, Minus, Plus, Maximize2, Minimize2,
+  Lock, ShieldAlert, Clock, Type, Hash
 } from 'lucide-react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useAuth } from '@/contexts/useAuth';
 import { sanitizeHTML } from '@/lib/sanitize';
-import { splitHtmlIntoBlocks } from '@/lib/ebookUtils';
+import {
+  extractDocumentBlocks,
+  paginateBlocksMeasured,
+  findPageForPosition,
+  type DocumentBlock,
+  type PaginatedPage,
+} from '@/lib/ebookUtils';
 import {
   ebookApi,
-  type EbookChapterMeta,
-  type EbookChapterContent,
+  type EbookDocumentData,
   type ReaderPreferencesData,
   type ReaderTheme,
   type ReaderFontFamily,
@@ -59,16 +64,47 @@ const FONT_FAMILIES: Record<ReaderFontFamily, { labelAr: string; labelEn: string
 };
 
 const WIDTH_PX: Record<ReaderWidth, number> = {
-  narrow: 560,
-  medium: 700,
-  wide: 880,
+  narrow: 620,
+  medium: 780,
+  wide: 940,
 };
 
 const MARGIN_PX: Record<ReaderMargin, number> = {
-  compact: 18,
-  comfortable: 34,
-  generous: 56,
+  compact: 28,
+  comfortable: 48,
+  generous: 72,
 };
+
+function computeReaderGeometry(viewportW: number, viewportH: number, prefs: ReaderPreferencesData) {
+  const isMobile = viewportW < 640;
+  const horizMargin = isMobile
+    ? prefs.margin_size === 'compact'
+      ? 14
+      : prefs.margin_size === 'generous'
+      ? 24
+      : 18
+    : MARGIN_PX[prefs.margin_size];
+
+  const desiredContentW = WIDTH_PX[prefs.reading_width];
+  const outerAllowance = isMobile ? viewportW - 16 : viewportW - 32;
+  const sheetOuterW = Math.min(outerAllowance, desiredContentW + horizMargin * 2);
+  const contentWidthPx = Math.max(240, sheetOuterW - horizMargin * 2);
+
+  const vertSheetPad = isMobile ? 18 : viewportH < 720 ? 22 : 28;
+  const headerFooterChrome = isMobile ? 124 : 132;
+  const sheetOuterH = Math.max(380, viewportH - headerFooterChrome);
+  const folioReserve = 34;
+  const maxPageHeightPx = Math.max(280, sheetOuterH - vertSheetPad * 2 - folioReserve);
+
+  return {
+    sheetOuterW,
+    sheetOuterH,
+    horizMargin,
+    vertSheetPad,
+    contentWidthPx,
+    maxPageHeightPx,
+  };
+}
 
 export function ReaderPage() {
   const { isRTL, language } = useLanguage();
@@ -82,40 +118,43 @@ export function ReaderPage() {
     return new URLSearchParams(window.location.search).get('preview') === '1';
   }, [location]);
 
-  // Access & Data State
-  const [loadingManifest, setLoadingManifest] = useState(true);
+  // Access & Document State
+  const [loadingDoc, setLoadingDoc] = useState(true);
   const [accessError, setAccessError] = useState<'none' | 'auth' | 'forbidden' | 'not_found'>('none');
   const [book, setBook] = useState<any>(null);
-  const [edition, setEdition] = useState<any>(null);
+  const [docData, setDocData] = useState<EbookDocumentData | null>(null);
   const [isPreviewMode, setIsPreviewMode] = useState(false);
-  const [chapters, setChapters] = useState<EbookChapterMeta[]>([]);
-  const [currentChapterId, setCurrentChapterId] = useState<string | null>(null);
-  const [chapterData, setChapterData] = useState<EbookChapterContent | null>(null);
-  const [loadingChapter, setLoadingChapter] = useState(false);
   const [watermark, setWatermark] = useState<WatermarkData | null>(null);
-  const [bookmarkedChapters, setBookmarkedChapters] = useState<string[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
+
+  // Stable reading position anchor (survives font/width/viewport reflow)
+  const anchorPosRef = useRef<{ charOffset: number; blockIndex: number }>({ charOffset: 0, blockIndex: 0 });
+  const [savedInitialPosLoaded, setSavedInitialPosLoaded] = useState(false);
 
   // Reader Preferences
   const [prefs, setPrefs] = useState<ReaderPreferencesData>({
     theme: 'light',
     font_family: 'amiri',
-    font_size: 20,
-    line_height: 1.95,
+    font_size: 18,
+    line_height: 1.8,
     reading_width: 'medium',
     margin_size: 'comfortable',
   });
   const [dirOverride, setDirOverride] = useState<'auto' | 'rtl' | 'ltr'>('auto');
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }));
 
-  // Pagination State
-  const [pages, setPages] = useState<string[][]>([]);
+  // Dynamic Pagination State
+  const [pages, setPages] = useState<PaginatedPage[]>([]);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [pageDirAnim, setPageDirAnim] = useState<1 | -1>(1);
-  const pendingRestorePageRef = useRef<number | null>(null);
 
   // UI Controls
-  const [showTOC, setShowTOC] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showJumpPage, setShowJumpPage] = useState(false);
+  const [jumpPageInput, setJumpPageInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [watermarkShift, setWatermarkShift] = useState(0);
   const [watermarkTime, setWatermarkTime] = useState(() => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -128,48 +167,40 @@ export function ReaderPage() {
   const prefSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const progressSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 1. Load Manifest & Check Server Authorization
+  // 1. Load Protected Single Document + Preferences + Saved Position
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
       setAccessError('auth');
-      setLoadingManifest(false);
+      setLoadingDoc(false);
       return;
     }
     if (!bookId) {
       setAccessError('not_found');
-      setLoadingManifest(false);
+      setLoadingDoc(false);
       return;
     }
 
     let cancelled = false;
-    setLoadingManifest(true);
+    setLoadingDoc(true);
     setAccessError('none');
 
     ebookApi
-      .getManifest(bookId, wantPreview)
+      .getDocument(bookId, wantPreview)
       .then((res) => {
         if (cancelled) return;
         setBook(res.book);
-        setEdition(res.edition);
+        setDocData(res.document);
         setIsPreviewMode(res.isPreview);
-        setChapters(res.chapters || []);
         setWatermark(res.watermark);
         if (res.preferences) {
           setPrefs(res.preferences);
         }
-        if (res.progress?.bookmarked_chapters) {
-          setBookmarkedChapters(res.progress.bookmarked_chapters);
-        }
-
-        const list = res.chapters || [];
-        if (list.length > 0) {
-          const savedChapter = res.progress?.chapter_id && list.some((c) => c.id === res.progress.chapter_id)
-            ? res.progress.chapter_id
-            : list[0].id;
-          pendingRestorePageRef.current = res.progress?.chapter_id === savedChapter ? Number(res.progress?.page_index || 0) : 0;
-          setCurrentChapterId(savedChapter);
-        }
+        anchorPosRef.current = {
+          charOffset: Number(res.progress?.char_offset || 0),
+          blockIndex: Number(res.progress?.block_index || 0),
+        };
+        setSavedInitialPosLoaded(true);
       })
       .catch((err: any) => {
         if (cancelled) return;
@@ -178,7 +209,7 @@ export function ReaderPage() {
         else setAccessError('not_found');
       })
       .finally(() => {
-        if (!cancelled) setLoadingManifest(false);
+        if (!cancelled) setLoadingDoc(false);
       });
 
     return () => {
@@ -186,160 +217,143 @@ export function ReaderPage() {
     };
   }, [bookId, user?.id, authLoading, wantPreview]);
 
-  // 2. Fetch Single Protected Chapter On Demand
-  useEffect(() => {
-    if (!bookId || !currentChapterId || !user || accessError !== 'none') return;
-    let cancelled = false;
-    setLoadingChapter(true);
+  // 2. Sanitized HTML & Semantic Blocks
+  const sanitizedHtml = useMemo(() => {
+    return docData?.content_html ? sanitizeHTML(docData.content_html) : '';
+  }, [docData?.content_html]);
 
-    ebookApi
-      .getChapter(bookId, currentChapterId, wantPreview)
-      .then((res) => {
-        if (cancelled) return;
-        setChapterData(res.chapter);
-        setWatermark(res.watermark);
-        setDirOverride('auto');
-      })
-      .catch((err: any) => {
-        if (cancelled) return;
-        if (err?.status === 403) setAccessError('forbidden');
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingChapter(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [bookId, currentChapterId, user?.id, wantPreview, accessError]);
-
-  // Combined Chapter + Sections sanitized HTML
-  const combinedHtml = useMemo(() => {
-    if (!chapterData) return '';
-    const parts: string[] = [];
-    if (chapterData.content_html) {
-      parts.push(sanitizeHTML(chapterData.content_html));
-    }
-    for (const sec of chapterData.sections || []) {
-      const secTitle = (chapterData.direction === 'ltr' ? sec.title_en || sec.title_ar : sec.title_ar || sec.title_en) || '';
-      if (secTitle) {
-        parts.push(`<h2 class="reader-section-heading">${secTitle}</h2>`);
-      }
-      if (sec.content_html) {
-        parts.push(sanitizeHTML(sec.content_html));
-      }
-    }
-    return parts.join('\n');
-  }, [chapterData]);
+  const rawBlocks: DocumentBlock[] = useMemo(() => {
+    return extractDocumentBlocks(sanitizedHtml);
+  }, [sanitizedHtml]);
 
   const effectiveDirection: 'rtl' | 'ltr' = useMemo(() => {
     if (dirOverride !== 'auto') return dirOverride;
-    if (chapterData?.direction === 'rtl' || chapterData?.direction === 'ltr') return chapterData.direction;
+    if (docData?.direction === 'rtl' || docData?.direction === 'ltr') return docData.direction;
     return book?.language === 'en' ? 'ltr' : 'rtl';
-  }, [dirOverride, chapterData?.direction, book?.language]);
+  }, [dirOverride, docData?.direction, book?.language]);
 
-  // 3. Dynamic Page-Like Layout Calculation
-  const computePages = useCallback(() => {
-    if (!combinedHtml) {
-      setPages([[]]);
-      setCurrentPageIndex(0);
-      return;
-    }
+  const geo = useMemo(
+    () => computeReaderGeometry(viewportSize.w, viewportSize.h, prefs),
+    [viewportSize.w, viewportSize.h, prefs]
+  );
 
-    const blocks = splitHtmlIntoBlocks(combinedHtml);
-    if (blocks.length === 0) {
-      setPages([[]]);
+  // 3. Automatic Dynamic Pagination Engine (Measured Real DOM Height)
+  const lastLayoutSigRef = useRef<string>('');
+  const paginateDocument = useCallback(() => {
+    if (rawBlocks.length === 0) {
+      lastLayoutSigRef.current = '';
+      setPages([]);
       setCurrentPageIndex(0);
       return;
     }
 
     const host = measureHostRef.current;
     if (!host) {
-      setPages([blocks]);
+      setPages([
+        {
+          pageIndex: 0,
+          blocks: rawBlocks,
+          startBlockIndex: rawBlocks[0].index,
+          endBlockIndex: rawBlocks[rawBlocks.length - 1].index,
+          startCharOffset: rawBlocks[0].startCharOffset,
+          endCharOffset: rawBlocks[rawBlocks.length - 1].endCharOffset,
+        },
+      ]);
       return;
     }
 
-    const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const marginPx = viewportW < 640 ? 16 : MARGIN_PX[prefs.margin_size];
-    const targetWidth = Math.min(WIDTH_PX[prefs.reading_width], Math.max(260, viewportW - marginPx * 2 - 24));
-    const maxPageHeight = Math.max(300, viewportH - 220);
+    const sig = `${docData?.content_version || 1}:${rawBlocks.length}:${geo.contentWidthPx}:${geo.maxPageHeightPx}:${prefs.font_family}:${prefs.font_size}:${prefs.line_height}:${effectiveDirection}`;
+    if (lastLayoutSigRef.current === sig) return;
+    lastLayoutSigRef.current = sig;
 
-    host.style.width = `${targetWidth}px`;
+    host.style.width = `${geo.contentWidthPx}px`;
     host.style.fontFamily = FONT_FAMILIES[prefs.font_family].css;
     host.style.fontSize = `${prefs.font_size}px`;
     host.style.lineHeight = String(prefs.line_height);
     host.dir = effectiveDirection;
 
-    const builtPages: string[][] = [];
-    let currentPageBlocks: string[] = [];
-
-    for (let i = 0; i < blocks.length; i++) {
-      const candidate = [...currentPageBlocks, blocks[i]];
-      host.innerHTML = candidate.join('');
-      const h = host.scrollHeight;
-
-      if (h > maxPageHeight && currentPageBlocks.length > 0) {
-        builtPages.push(currentPageBlocks);
-        currentPageBlocks = [blocks[i]];
-      } else {
-        currentPageBlocks = candidate;
-      }
-    }
-
-    if (currentPageBlocks.length > 0) {
-      builtPages.push(currentPageBlocks);
-    }
-
-    host.innerHTML = '';
-
-    setPages((prevPages) => {
-      const targetIndex =
-        pendingRestorePageRef.current !== null
-          ? Math.min(pendingRestorePageRef.current, Math.max(0, builtPages.length - 1))
-          : prevPages.length > 1
-            ? Math.min(Math.round((currentPageIndex / Math.max(1, prevPages.length - 1)) * Math.max(0, builtPages.length - 1)), builtPages.length - 1)
-            : 0;
-      pendingRestorePageRef.current = null;
-      setCurrentPageIndex(Math.max(0, targetIndex));
-      return builtPages;
+    const lineHeightPx = Math.max(20, prefs.font_size * prefs.line_height);
+    const builtPages = paginateBlocksMeasured(rawBlocks, host, {
+      contentWidthPx: geo.contentWidthPx,
+      maxPageHeightPx: geo.maxPageHeightPx,
+      lineHeightPx,
+      firstPageReservedHeightPx: 92,
     });
-  }, [combinedHtml, prefs.font_family, prefs.font_size, prefs.line_height, prefs.reading_width, prefs.margin_size, effectiveDirection]);
+
+    setPages(builtPages);
+
+    const targetIdx = findPageForPosition(
+      builtPages,
+      anchorPosRef.current.charOffset,
+      anchorPosRef.current.blockIndex
+    );
+    setCurrentPageIndex(targetIdx);
+  }, [rawBlocks, docData?.content_version, geo.contentWidthPx, geo.maxPageHeightPx, prefs.font_family, prefs.font_size, prefs.line_height, effectiveDirection]);
 
   useEffect(() => {
-    const t = setTimeout(computePages, 40);
-    const onResize = () => computePages();
-    window.addEventListener('resize', onResize);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('resize', onResize);
+    const onResize = () => {
+      setViewportSize({ w: window.innerWidth, h: window.innerHeight });
     };
-  }, [computePages]);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
-  // 4. Overall Book Progress Computation & Auto-Save
-  const currentChapterIndex = chapters.findIndex((c) => c.id === currentChapterId);
-  const currentChapterMeta = currentChapterIndex >= 0 ? chapters[currentChapterIndex] : null;
+  useEffect(() => {
+    if (!savedInitialPosLoaded && rawBlocks.length === 0) return;
+    let cancelled = false;
+    let rafId = 0;
+
+    const run = () => {
+      if (cancelled) return;
+      rafId = requestAnimationFrame(() => {
+        if (!cancelled) paginateDocument();
+      });
+    };
+
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(run).catch(run);
+    } else {
+      run();
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [paginateDocument, savedInitialPosLoaded, rawBlocks.length]);
+
   const totalPages = Math.max(1, pages.length);
+  const currentPage = pages[currentPageIndex] || null;
 
-  const overallProgressPercent = useMemo(() => {
-    if (chapters.length === 0 || currentChapterIndex < 0) return 0;
-    const chapterWeight = 1 / chapters.length;
-    const pageFraction = (currentPageIndex + 1) / totalPages;
-    return Math.min(100, Math.round((currentChapterIndex * chapterWeight + chapterWeight * pageFraction) * 100));
-  }, [chapters.length, currentChapterIndex, currentPageIndex, totalPages]);
+  // Keep anchor updated whenever currentPageIndex changes intentionally
+  useEffect(() => {
+    if (currentPage) {
+      anchorPosRef.current = {
+        charOffset: currentPage.startCharOffset,
+        blockIndex: currentPage.startBlockIndex,
+      };
+    }
+  }, [currentPageIndex, currentPage?.startCharOffset]);
 
+  const progressPercent = useMemo(() => {
+    if (pages.length === 0) return 0;
+    return Math.min(100, Math.round(((currentPageIndex + 1) / pages.length) * 100));
+  }, [pages.length, currentPageIndex]);
+
+  // 4. Save Content-Based Reading Position & Session Heartbeat
   const sendProgressUpdate = useCallback(
     async (deltaSeconds = 0, startNew = false) => {
-      if (!bookId || !currentChapterId || !user || isPreviewMode || accessError !== 'none') return;
+      if (!bookId || !docData || !user || isPreviewMode || accessError !== 'none' || !currentPage) return;
       try {
         const res = await ebookApi.saveProgress(bookId, {
-          chapterId: currentChapterId,
-          chapterNumber: currentChapterMeta?.chapter_number || currentChapterIndex + 1 || 1,
+          blockIndex: currentPage.startBlockIndex,
+          charOffset: currentPage.startCharOffset,
+          totalBlocks: rawBlocks.length,
+          contentVersion: docData.content_version || 1,
           pageIndex: currentPageIndex,
-          totalPagesInChapter: totalPages,
+          totalPages,
           scrollRatio: Number(((currentPageIndex + 1) / totalPages).toFixed(4)),
-          progressPercent: overallProgressPercent,
-          bookmarkedChapters,
+          progressPercent,
           sessionId,
           durationDeltaSeconds: deltaSeconds,
           startNewSession: startNew,
@@ -348,45 +362,41 @@ export function ReaderPage() {
           setSessionId(res.sessionId);
         }
       } catch {
-        // Silent retry on next save cycle
+        // Silent retry on next update cycle
       }
     },
-    [bookId, currentChapterId, user, isPreviewMode, accessError, currentChapterMeta?.chapter_number, currentChapterIndex, currentPageIndex, totalPages, overallProgressPercent, bookmarkedChapters, sessionId]
+    [bookId, docData, user, isPreviewMode, accessError, currentPage, rawBlocks.length, currentPageIndex, totalPages, progressPercent, sessionId]
   );
 
-  // Start initial reading session once manifest + chapter loaded
   const startedSessionRef = useRef(false);
   useEffect(() => {
-    if (!loadingChapter && chapterData && !startedSessionRef.current && !isPreviewMode) {
+    if (!loadingDoc && docData && currentPage && !startedSessionRef.current && !isPreviewMode) {
       startedSessionRef.current = true;
       sendProgressUpdate(0, true);
     }
-  }, [loadingChapter, chapterData, isPreviewMode, sendProgressUpdate]);
+  }, [loadingDoc, docData, currentPage, isPreviewMode, sendProgressUpdate]);
 
-  // Debounced save whenever page/chapter/bookmarks change
   useEffect(() => {
-    if (!chapterData || isPreviewMode) return;
+    if (!docData || !currentPage || isPreviewMode) return;
     if (progressSaveTimerRef.current) clearTimeout(progressSaveTimerRef.current);
     progressSaveTimerRef.current = setTimeout(() => {
       sendProgressUpdate(0, false);
-    }, 1500);
+    }, 1200);
     return () => {
       if (progressSaveTimerRef.current) clearTimeout(progressSaveTimerRef.current);
     };
-  }, [currentChapterId, currentPageIndex, bookmarkedChapters]);
+  }, [currentPageIndex]);
 
-  // Reading Duration Heartbeat (every 25s while tab visible)
   useEffect(() => {
-    if (!chapterData || isPreviewMode) return;
+    if (!docData || isPreviewMode) return;
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
         sendProgressUpdate(25, false);
       }
     }, 25000);
     return () => clearInterval(interval);
-  }, [chapterData, isPreviewMode, sendProgressUpdate]);
+  }, [docData, isPreviewMode, sendProgressUpdate]);
 
-  // Save Preferences (debounced)
   const updatePrefs = (patch: Partial<ReaderPreferencesData>) => {
     setPrefs((prev) => {
       const next = { ...prev, ...patch };
@@ -395,43 +405,47 @@ export function ReaderPage() {
         if (user) {
           ebookApi.savePreferences(next).catch(() => {});
         }
-      }, 900);
+      }, 800);
       return next;
     });
   };
 
-  // 5. Navigation Helpers
-  const goToChapter = (chapterId: string, startAtLastPage = false) => {
-    pendingRestorePageRef.current = startAtLastPage ? 99999 : 0;
-    setCurrentChapterId(chapterId);
-    setShowTOC(false);
-  };
+  // 5. Page Navigation
+  const goToPage = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.max(0, Math.min(totalPages - 1, targetIdx));
+      if (clamped === currentPageIndex) return;
+      setPageDirAnim(clamped > currentPageIndex ? 1 : -1);
+      setCurrentPageIndex(clamped);
+      stageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [totalPages, currentPageIndex]
+  );
 
   const handleNextPage = useCallback(() => {
-    if (currentPageIndex < totalPages - 1) {
-      setPageDirAnim(1);
-      setCurrentPageIndex((p) => p + 1);
-      stageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (currentChapterIndex >= 0 && currentChapterIndex < chapters.length - 1) {
-      setPageDirAnim(1);
-      goToChapter(chapters[currentChapterIndex + 1].id, false);
-    }
-  }, [currentPageIndex, totalPages, currentChapterIndex, chapters]);
+    if (currentPageIndex < totalPages - 1) goToPage(currentPageIndex + 1);
+  }, [currentPageIndex, totalPages, goToPage]);
 
   const handlePrevPage = useCallback(() => {
-    if (currentPageIndex > 0) {
-      setPageDirAnim(-1);
-      setCurrentPageIndex((p) => p - 1);
-      stageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (currentChapterIndex > 0) {
-      setPageDirAnim(-1);
-      goToChapter(chapters[currentChapterIndex - 1].id, true);
+    if (currentPageIndex > 0) goToPage(currentPageIndex - 1);
+  }, [currentPageIndex, goToPage]);
+
+  const handleJumpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseInt(jumpPageInput, 10);
+    if (!Number.isNaN(parsed)) {
+      goToPage(parsed - 1);
     }
-  }, [currentPageIndex, currentChapterIndex, chapters]);
+    setJumpPageInput('');
+    setShowJumpPage(false);
+  };
 
   // Keyboard navigation + Anti-Copy Shortcut Blocking
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
+
       const ctrlOrMeta = e.ctrlKey || e.metaKey;
       if (ctrlOrMeta && ['c', 'x', 'a', 's', 'p', 'u'].includes(e.key.toLowerCase())) {
         e.preventDefault();
@@ -459,7 +473,6 @@ export function ReaderPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleNextPage, handlePrevPage, effectiveDirection, isRTL]);
 
-  // Periodic Watermark Position Shift & Timestamp Update
   useEffect(() => {
     const timer = setInterval(() => {
       setWatermarkShift((s) => (s + 1) % 6);
@@ -468,7 +481,6 @@ export function ReaderPage() {
     return () => clearInterval(timer);
   }, []);
 
-  // Fullscreen Toggle
   const toggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
@@ -489,22 +501,13 @@ export function ReaderPage() {
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const toggleBookmark = () => {
-    if (!currentChapterId) return;
-    setBookmarkedChapters((prev) =>
-      prev.includes(currentChapterId) ? prev.filter((id) => id !== currentChapterId) : [...prev, currentChapterId]
-    );
-  };
-
   const th = THEME_STYLES[prefs.theme];
-  const isBookmarked = currentChapterId ? bookmarkedChapters.includes(currentChapterId) : false;
 
-  // Loading & Access Gates
-  if (authLoading || loadingManifest) {
+  if (authLoading || loadingDoc) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#FDF8F0] font-arabic text-[#8B0025]">
         <div className="w-12 h-12 rounded-full border-4 border-[#E8C9C9] border-t-[#8B0025] animate-spin" />
-        <p className="text-sm font-bold">{isRTL ? 'جاري التحقق من ترخيص القراءة وتحضير الكتاب...' : 'Verifying access & preparing ebook...'}</p>
+        <p className="text-sm font-bold">{isRTL ? 'جاري التحقق من ترخيص القراءة وتحضير الصفحات...' : 'Verifying access & preparing pages...'}</p>
       </div>
     );
   }
@@ -563,9 +566,6 @@ export function ReaderPage() {
   }
 
   const bookTitle = language === 'ar' ? book?.title_ar : book?.title_en;
-  const currentBlocks = pages[currentPageIndex] || [];
-  const marginPx = MARGIN_PX[prefs.margin_size];
-  const widthPx = WIDTH_PX[prefs.reading_width];
 
   const watermarkOffsets = [
     { x: '8%', y: '18%' },
@@ -579,7 +579,6 @@ export function ReaderPage() {
 
   return (
     <>
-      {/* Print Block Notice */}
       <div className="protected-print-notice hidden min-h-screen items-center justify-center p-12 text-center font-arabic">
         <div>
           <h1 className="text-2xl font-bold mb-2">دار الرحاب للنشر والتوزيع</h1>
@@ -597,19 +596,19 @@ export function ReaderPage() {
         style={{ backgroundColor: th.bg, color: th.text }}
         dir={effectiveDirection}
       >
-        {/* Offscreen Measurement Container for Responsive Pagination */}
+        {/* Offscreen Measurement Container matching Reader Typography & Width */}
         <div
           ref={measureHostRef}
           aria-hidden="true"
-          className="fixed -left-[9999px] top-0 pointer-events-none opacity-0 [&>p]:mb-5 [&>h1]:text-2xl [&>h1]:font-black [&>h1]:mb-4 [&>h2]:text-xl [&>h2]:font-bold [&>h2]:mb-3 [&>h3]:text-lg [&>h3]:font-bold [&>h3]:mb-2 [&>blockquote]:border-r-4 [&>blockquote]:pr-4 [&>blockquote]:my-5 [&>blockquote]:italic"
+          className="fixed -left-[9999px] top-0 pointer-events-none opacity-0 reader-book-prose"
         />
 
-        {/* Top Reader Toolbar */}
+        {/* Top Distraction-Free Reader Toolbar */}
         <header
           className="sticky top-0 z-40 border-b backdrop-blur-md transition-colors"
           style={{ backgroundColor: `${th.surface}EE`, borderColor: th.border }}
         >
-          <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3" dir={isRTL ? 'rtl' : 'ltr'}>
+          <div className="max-w-6xl mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-3" dir={isRTL ? 'rtl' : 'ltr'}>
             <div className="flex items-center gap-3 min-w-0">
               <Link href={isPreviewMode ? `/admin/books/${bookId}/ebook` : '/my-library'}>
                 <button
@@ -625,43 +624,37 @@ export function ReaderPage() {
                   <p className="font-black text-sm truncate font-arabic">{bookTitle}</p>
                   {isPreviewMode && (
                     <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 text-[10px] font-black">
-                      {isRTL ? 'وضع المعاينة' : 'PREVIEW'}
+                      {isRTL ? 'معاينة' : 'PREVIEW'}
                     </span>
                   )}
                 </div>
                 <p className="text-xs truncate font-arabic" style={{ color: th.muted }}>
-                  {currentChapterMeta
-                    ? (language === 'ar' ? currentChapterMeta.title_ar || currentChapterMeta.title_en : currentChapterMeta.title_en || currentChapterMeta.title_ar)
-                    : ''}
+                  {pages.length > 0
+                    ? (isRTL ? `صفحة ${currentPageIndex + 1} من ${totalPages} • ${progressPercent}%` : `Page ${currentPageIndex + 1} of ${totalPages} • ${progressPercent}%`)
+                    : (isRTL ? 'دار الرحاب' : 'Dar Al-Rehab')}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-              {edition?.estimated_read_minutes ? (
+              {docData?.estimated_read_minutes ? (
                 <span className="hidden md:inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full" style={{ color: th.muted, backgroundColor: `${th.border}35` }}>
                   <Clock size={12} />
-                  <span>{overallProgressPercent}%</span>
+                  <span>{docData.estimated_read_minutes} {isRTL ? 'د' : 'm'}</span>
                 </span>
               ) : null}
 
-              <button
-                onClick={toggleBookmark}
-                className="p-2 rounded-xl hover:opacity-80 transition-all"
-                style={{ color: isBookmarked ? th.accent : th.text }}
-                title={isRTL ? 'إشارة مرجعية' : 'Bookmark Chapter'}
-              >
-                {isBookmarked ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
-              </button>
-
-              <button
-                onClick={() => setShowTOC(true)}
-                className="p-2 rounded-xl hover:opacity-80 transition-all"
-                style={{ color: showTOC ? th.accent : th.text }}
-                title={isRTL ? 'فهرس الفصول' : 'Table of Contents'}
-              >
-                <List size={18} />
-              </button>
+              {pages.length > 1 && (
+                <button
+                  onClick={() => setShowJumpPage((v) => !v)}
+                  className="flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold hover:opacity-80 transition-all"
+                  style={{ color: showJumpPage ? th.accent : th.text, backgroundColor: `${th.border}35` }}
+                  title={isRTL ? 'الانتقال لصفحة محددة' : 'Jump to Page'}
+                >
+                  <Hash size={15} />
+                  <span className="hidden sm:inline font-arabic">{isRTL ? 'انتقال' : 'Go to'}</span>
+                </button>
+              )}
 
               <button
                 onClick={() => setShowSettings((v) => !v)}
@@ -687,10 +680,57 @@ export function ReaderPage() {
           <div className="h-1 w-full" style={{ backgroundColor: `${th.border}55` }}>
             <div
               className="h-full transition-all duration-500"
-              style={{ width: `${overallProgressPercent}%`, backgroundColor: th.accent }}
+              style={{ width: `${progressPercent}%`, backgroundColor: th.accent }}
             />
           </div>
         </header>
+
+        {/* Jump to Page Popover */}
+        <AnimatePresence>
+          {showJumpPage && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="fixed top-20 left-1/2 -translate-x-1/2 z-50 p-4 rounded-2xl shadow-2xl border flex flex-col gap-3 w-72 font-arabic"
+              style={{ backgroundColor: th.surface, borderColor: th.border, color: th.text }}
+              dir={isRTL ? 'rtl' : 'ltr'}
+            >
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span>{isRTL ? `الانتقال إلى صفحة (1 - ${totalPages})` : `Jump to Page (1 - ${totalPages})`}</span>
+                <button onClick={() => setShowJumpPage(false)}><X size={15} /></button>
+              </div>
+              <form onSubmit={handleJumpSubmit} className="flex gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={totalPages}
+                  value={jumpPageInput}
+                  onChange={(e) => setJumpPageInput(e.target.value)}
+                  placeholder={String(currentPageIndex + 1)}
+                  className="flex-1 px-3 py-2 rounded-xl border text-sm font-bold focus:outline-none"
+                  style={{ backgroundColor: th.bg, borderColor: th.border, color: th.text }}
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl text-xs font-black"
+                  style={{ backgroundColor: th.accent, color: prefs.theme === 'dark' ? '#14090C' : '#FFFAF4' }}
+                >
+                  {isRTL ? 'انتقال' : 'Go'}
+                </button>
+              </form>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, totalPages - 1)}
+                value={currentPageIndex}
+                onChange={(e) => goToPage(Number(e.target.value))}
+                className="w-full accent-[#8B0025]"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Security Notice Banner */}
         <AnimatePresence>
@@ -724,7 +764,7 @@ export function ReaderPage() {
             }
           }}
         >
-          {/* Subtle Dynamic Anti-Leak Watermark Overlay */}
+          {/* Dynamic Anti-Leak Watermark Overlay */}
           {watermark && (
             <div
               className="pointer-events-none select-none fixed inset-0 z-20 overflow-hidden transition-all duration-1000"
@@ -754,210 +794,135 @@ export function ReaderPage() {
             </div>
           )}
 
-          {/* Paginated Book Sheet */}
-          <div className="flex-1 flex flex-col items-center justify-start py-8 sm:py-12 relative z-10 w-full">
-            <div
-              className="w-full mx-auto transition-all duration-300"
-              style={{
-                maxWidth: `${widthPx + marginPx * 2}px`,
-                paddingLeft: `${marginPx}px`,
-                paddingRight: `${marginPx}px`,
-              }}
-            >
-              {chapters.length === 0 ? (
-                <div className="text-center py-24 font-arabic" style={{ color: th.muted }}>
-                  {isRTL ? 'لا توجد فصول منشورة في هذا الكتاب الإلكتروني بعد.' : 'No published chapters are available in this ebook yet.'}
-                </div>
-              ) : loadingChapter ? (
-                <div className="py-24 flex flex-col items-center gap-3">
-                  <div className="w-8 h-8 rounded-full border-3 border-t-transparent animate-spin" style={{ borderColor: th.accent }} />
-                  <p className="text-xs font-bold font-arabic" style={{ color: th.muted }}>{isRTL ? 'جاري تحميل الفصل...' : 'Loading chapter...'}</p>
-                </div>
-              ) : (
+          {/* Paginated Word / Printed Book Sheet */}
+          <div className="flex-1 flex flex-col items-center justify-start py-2.5 sm:py-4 px-2 sm:px-4 relative z-10 w-full">
+            {pages.length === 0 ? (
+              <div className="text-center py-24 font-arabic space-y-3" style={{ color: th.muted }}>
+                <BookOpen size={40} className="mx-auto opacity-50" />
+                <p className="font-bold text-base">
+                  {isRTL ? 'لا يوجد محتوى مضاف لهذا الكتاب الإلكتروني بعد.' : 'No ebook content has been added yet.'}
+                </p>
+              </div>
+            ) : (
+              <div
+                className="w-full mx-auto rounded-xl sm:rounded-2xl border shadow-[0_12px_40px_-14px_rgba(42,18,21,0.12)] flex flex-col justify-between transition-all duration-300"
+                style={{
+                  maxWidth: `${geo.sheetOuterW}px`,
+                  minHeight: `${geo.sheetOuterH}px`,
+                  backgroundColor: th.surface,
+                  borderColor: th.border,
+                  paddingLeft: `${geo.horizMargin}px`,
+                  paddingRight: `${geo.horizMargin}px`,
+                  paddingTop: `${geo.vertSheetPad}px`,
+                  paddingBottom: `${Math.max(14, geo.vertSheetPad - 8)}px`,
+                }}
+              >
                 <AnimatePresence mode="wait">
                   <motion.article
-                    key={`${currentChapterId}-${currentPageIndex}`}
-                    initial={{ opacity: 0, x: pageDirAnim * (effectiveDirection === 'rtl' ? -18 : 18) }}
+                    key={`${currentPageIndex}`}
+                    initial={{ opacity: 0, x: pageDirAnim * (effectiveDirection === 'rtl' ? -14 : 14) }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: pageDirAnim * (effectiveDirection === 'rtl' ? 18 : -18) }}
-                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                    exit={{ opacity: 0, x: pageDirAnim * (effectiveDirection === 'rtl' ? 14 : -14) }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
+                    className="flex-1 flex flex-col justify-start"
                     dir={effectiveDirection}
                   >
-                    {/* Chapter Header on First Page */}
-                    {currentPageIndex === 0 && chapterData && (
-                      <div className="mb-8 pb-6 border-b text-center" style={{ borderColor: `${th.border}70` }}>
-                        {chapterData.cover_url && (
-                          <img
-                            src={chapterData.cover_url}
-                            alt=""
-                            className="w-full max-h-60 object-cover rounded-2xl mb-6 shadow-md"
-                          />
-                        )}
-                        <p className="text-xs font-bold uppercase tracking-[0.2em] mb-2 font-arabic" style={{ color: th.accent }}>
-                          {effectiveDirection === 'rtl' ? `الفصل ${chapterData.chapter_number}` : `Chapter ${chapterData.chapter_number}`}
-                        </p>
+                    {/* Compact Title Header on Page 1 */}
+                    {currentPageIndex === 0 && (
+                      <div className="mb-4 pb-3 border-b text-center" style={{ borderColor: `${th.border}70` }}>
                         <h1
-                          className="text-2xl sm:text-3xl font-black mb-2"
+                          className="text-xl sm:text-2xl font-black mb-1"
                           style={{ fontFamily: FONT_FAMILIES[prefs.font_family].css, color: th.text }}
                         >
-                          {effectiveDirection === 'rtl'
-                            ? chapterData.title_ar || chapterData.title_en
-                            : chapterData.title_en || chapterData.title_ar}
+                          {bookTitle}
                         </h1>
-                        {(chapterData.description_ar || chapterData.description_en) && (
-                          <p className="text-sm italic mt-2" style={{ color: th.muted }}>
-                            {effectiveDirection === 'rtl'
-                              ? chapterData.description_ar || chapterData.description_en
-                              : chapterData.description_en || chapterData.description_ar}
+                        {book?.authors && (
+                          <p className="text-xs sm:text-sm font-bold" style={{ color: th.muted }}>
+                            {language === 'ar' ? book.authors.name_ar : book.authors.name_en}
                           </p>
                         )}
                       </div>
                     )}
 
-                    {/* Page Content */}
+                    {/* Current Page Blocks — Exact shared .reader-book-prose class */}
                     <div
-                      className={`max-w-none [&>p]:mb-5 [&>h1]:text-2xl [&>h1]:font-black [&>h1]:mb-4 [&>h2]:text-xl [&>h2]:font-bold [&>h2]:mb-3 [&>h2]:mt-6 [&>h3]:text-lg [&>h3]:font-bold [&>h3]:mb-2 [&>blockquote]:border-r-4 [&>blockquote]:pr-4 [&>blockquote]:my-5 [&>blockquote]:italic [&>ul]:list-disc [&>ul]:pr-6 [&>ol]:list-decimal [&>ol]:pr-6 ${effectiveDirection === 'rtl' ? 'text-right' : 'text-left'}`}
+                      data-testid="reader-page-content"
+                      className={`reader-book-prose max-w-none ${effectiveDirection === 'rtl' ? 'text-right' : 'text-left'}`}
                       style={{
                         fontFamily: FONT_FAMILIES[prefs.font_family].css,
                         fontSize: `${prefs.font_size}px`,
                         lineHeight: prefs.line_height,
                         color: th.text,
                       }}
-                      dangerouslySetInnerHTML={{ __html: currentBlocks.join('') }}
+                      dangerouslySetInnerHTML={{
+                        __html: (currentPage?.blocks || []).map((b) => b.html).join(''),
+                      }}
                     />
                   </motion.article>
                 </AnimatePresence>
-              )}
-            </div>
+
+                {/* Book Sheet Running Folio Footer */}
+                <div
+                  className="pt-2.5 mt-3 border-t flex items-center justify-between text-[11px] font-arabic select-none"
+                  style={{ borderColor: `${th.border}55`, color: th.muted }}
+                >
+                  <span className="truncate max-w-[60%]">{bookTitle}</span>
+                  <span className="font-bold">
+                    {currentPageIndex + 1} / {totalPages}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Bottom Page-Turning & Chapter Footer */}
-          {chapters.length > 0 && (
+          {/* Bottom Page Navigation Footer */}
+          {pages.length > 0 && (
             <footer
               className="sticky bottom-0 z-30 border-t backdrop-blur-md"
               style={{ backgroundColor: `${th.surface}EE`, borderColor: th.border }}
             >
-              <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-4" dir={effectiveDirection}>
+              <div className="max-w-5xl mx-auto px-4 py-2 flex items-center justify-between gap-4" dir={effectiveDirection}>
                 <button
                   onClick={handlePrevPage}
-                  disabled={currentPageIndex === 0 && currentChapterIndex <= 0}
+                  disabled={currentPageIndex === 0}
+                  data-testid="reader-prev-page"
                   className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all disabled:opacity-30 font-arabic"
                   style={{ backgroundColor: `${th.border}50`, color: th.text }}
                 >
                   {effectiveDirection === 'rtl' ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-                  <span>
-                    {currentPageIndex === 0 && currentChapterIndex > 0
-                      ? (effectiveDirection === 'rtl' ? 'الفصل السابق' : 'Prev Chapter')
-                      : (effectiveDirection === 'rtl' ? 'الصفحة السابقة' : 'Prev Page')}
-                  </span>
+                  <span>{effectiveDirection === 'rtl' ? 'الصفحة السابقة' : 'Previous Page'}</span>
                 </button>
 
-                <div className="text-center font-arabic">
+                <button
+                  type="button"
+                  onClick={() => setShowJumpPage(true)}
+                  className="text-center font-arabic px-3 py-1 rounded-xl hover:opacity-80 transition-opacity"
+                  title={isRTL ? 'انقر للانتقال إلى صفحة معينة' : 'Click to jump to page'}
+                >
                   <p className="text-xs font-bold" style={{ color: th.text }}>
                     {effectiveDirection === 'rtl'
                       ? `صفحة ${currentPageIndex + 1} من ${totalPages}`
                       : `Page ${currentPageIndex + 1} of ${totalPages}`}
                   </p>
                   <p className="text-[10px]" style={{ color: th.muted }}>
-                    {effectiveDirection === 'rtl'
-                      ? `الفصل ${currentChapterIndex + 1} / ${chapters.length} • ${overallProgressPercent}% مكتمل`
-                      : `Chapter ${currentChapterIndex + 1} / ${chapters.length} • ${overallProgressPercent}% complete`}
+                    {progressPercent}% {effectiveDirection === 'rtl' ? 'مكتمل' : 'complete'}
                   </p>
-                </div>
+                </button>
 
                 <button
                   onClick={handleNextPage}
-                  disabled={currentPageIndex >= totalPages - 1 && currentChapterIndex >= chapters.length - 1}
+                  disabled={currentPageIndex >= totalPages - 1}
+                  data-testid="reader-next-page"
                   className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all disabled:opacity-30 font-arabic"
                   style={{ backgroundColor: th.accent, color: prefs.theme === 'dark' ? '#14090C' : '#FFFAF4' }}
                 >
-                  <span>
-                    {currentPageIndex >= totalPages - 1 && currentChapterIndex < chapters.length - 1
-                      ? (effectiveDirection === 'rtl' ? 'الفصل التالي' : 'Next Chapter')
-                      : (effectiveDirection === 'rtl' ? 'الصفحة التالية' : 'Next Page')}
-                  </span>
+                  <span>{effectiveDirection === 'rtl' ? 'الصفحة التالية' : 'Next Page'}</span>
                   {effectiveDirection === 'rtl' ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
                 </button>
               </div>
             </footer>
           )}
         </main>
-
-        {/* Table of Contents Drawer */}
-        <AnimatePresence>
-          {showTOC && (
-            <motion.div className="fixed inset-0 z-50 flex justify-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              <div className="absolute inset-0 bg-black/55 backdrop-blur-xs" onClick={() => setShowTOC(false)} />
-              <motion.aside
-                className="relative z-10 w-80 max-w-[90vw] h-full overflow-y-auto p-6 shadow-2xl border-l"
-                style={{ backgroundColor: th.surface, borderColor: th.border, color: th.text }}
-                initial={{ x: 320 }}
-                animate={{ x: 0 }}
-                exit={{ x: 320 }}
-                dir={isRTL ? 'rtl' : 'ltr'}
-              >
-                <div className="flex items-center justify-between mb-5 pb-4 border-b" style={{ borderColor: th.border }}>
-                  <h3 className="font-black text-base font-arabic">{isRTL ? 'محتويات الكتاب' : 'Table of Contents'}</h3>
-                  <button onClick={() => setShowTOC(false)} className="p-1.5 rounded-lg opacity-70 hover:opacity-100"><X size={18} /></button>
-                </div>
-
-                {/* Book Card in TOC */}
-                <div className="flex items-center gap-3 mb-6 p-3 rounded-2xl" style={{ backgroundColor: `${th.border}30` }}>
-                  {book?.cover_url ? (
-                    <img src={book.cover_url} alt={bookTitle} className="w-12 h-16 object-cover rounded-lg flex-shrink-0" />
-                  ) : (
-                    <div className="w-12 h-16 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${th.border}50` }}><BookOpen size={18} /></div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-bold text-xs line-clamp-2 font-arabic">{bookTitle}</p>
-                    <p className="text-[11px] mt-1 font-arabic" style={{ color: th.muted }}>
-                      {overallProgressPercent}% {isRTL ? 'مكتمل' : 'complete'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Chapter + Section List */}
-                <div className="space-y-1.5">
-                  {chapters.map((ch) => {
-                    const active = ch.id === currentChapterId;
-                    const marked = bookmarkedChapters.includes(ch.id);
-                    return (
-                      <div key={ch.id}>
-                        <button
-                          onClick={() => goToChapter(ch.id)}
-                          className="w-full p-3 rounded-xl text-xs font-bold font-arabic flex items-center justify-between gap-2 transition-all text-start"
-                          style={{
-                            backgroundColor: active ? `${th.accent}20` : 'transparent',
-                            color: active ? th.accent : th.text,
-                          }}
-                        >
-                          <span className="truncate">
-                            {ch.chapter_number}. {language === 'ar' ? ch.title_ar || ch.title_en : ch.title_en || ch.title_ar}
-                          </span>
-                          {marked && <BookmarkCheck size={13} className="flex-shrink-0" />}
-                        </button>
-                        {(ch.sections || []).length > 0 && (
-                          <div className="pr-5 pl-3 space-y-1 mb-1">
-                            {(ch.sections || []).map((sec: any, idx: number) => (
-                              <button
-                                key={sec.id || idx}
-                                onClick={() => goToChapter(ch.id)}
-                                className="w-full py-1 px-2 text-[11px] text-start truncate rounded opacity-75 hover:opacity-100"
-                                style={{ color: th.muted }}
-                              >
-                                • {language === 'ar' ? sec.title_ar || sec.title_en : sec.title_en || sec.title_ar}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </motion.aside>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* Typography & Appearance Settings Sheet */}
         <AnimatePresence>

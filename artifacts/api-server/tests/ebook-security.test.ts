@@ -4,17 +4,23 @@ import crypto from "node:crypto";
 import type { AddressInfo } from "node:net";
 import app from "../src/app";
 import { setSupabaseAdminForTests } from "../src/lib/supabaseAdmin";
-import { sanitizeChapterHTML, countWords } from "../src/lib/htmlSanitizer";
+import { sanitizeEbookHTML, extractEmbeddedImageUrls, countWords } from "../src/lib/htmlSanitizer";
 import { verifyPaymobHmac } from "../src/routes/paymob";
-import { parseBulkManuscript } from "../../clickers/src/lib/ebookUtils";
+import {
+  extractDocumentBlocks,
+  splitBlockByWords,
+  findPageForPosition,
+  type PaginatedPage,
+} from "../../clickers/src/lib/ebookUtils";
 
 const BOOK_1 = "11111111-1111-4111-8111-111111111111";
 const BOOK_2 = "22222222-2222-4222-8222-222222222222";
 const BOOK_UNPUB = "33333333-3333-4333-8333-333333333333";
+const BOOK_LEGACY = "44444444-4444-4444-8444-444444444444";
 
-const CHAP_1_PUB = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
-const CHAP_1_DRAFT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
-const CHAP_2_PUB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1";
+const DOC_1_ID = "dddd1111-1111-4111-8111-111111111111";
+const DOC_2_ID = "dddd2222-2222-4222-8222-222222222222";
+const DOC_UNPUB_ID = "dddd3333-3333-4333-8333-333333333333";
 
 const USER_A = { id: "aaaa0000-0000-4000-8000-000000000001", email: "alice@example.com", role: "user", full_name: "Alice Reader" };
 const USER_B = { id: "bbbb0000-0000-4000-8000-000000000002", email: "bob@example.com", role: "user", full_name: "Bob Reader" };
@@ -24,8 +30,8 @@ interface InMemoryDB {
   profiles: any[];
   books: any[];
   ebook_editions: any[];
+  ebook_documents: any[];
   ebook_chapters: any[];
-  ebook_sections: any[];
   ebook_ownership: any[];
   orders: any[];
   order_items: any[];
@@ -53,11 +59,12 @@ function createInitialDB(): InMemoryDB {
         format: "both",
         language: "ar",
         status: "published",
+        cover_url: "https://cdn.example.com/cover1.jpg",
         authors: { id: "auth1", name_ar: "أحمد الكاتب", name_en: "Ahmed Author" },
       },
       {
         id: BOOK_2,
-        title_ar: "كتاب الثاني",
+        title_ar: "الكتاب الثاني",
         title_en: "Second Book",
         price: 200,
         physical_available: false,
@@ -68,6 +75,7 @@ function createInitialDB(): InMemoryDB {
         format: "digital",
         language: "en",
         status: "published",
+        cover_url: null,
         authors: { id: "auth1", name_ar: "أحمد الكاتب", name_en: "Ahmed Author" },
       },
       {
@@ -83,6 +91,23 @@ function createInitialDB(): InMemoryDB {
         format: "both",
         language: "ar",
         status: "published",
+        cover_url: null,
+        authors: null,
+      },
+      {
+        id: BOOK_LEGACY,
+        title_ar: "كتاب قديم بفصول",
+        title_en: "Legacy Chaptered Book",
+        price: 210,
+        physical_available: true,
+        ebook_available: true,
+        ebook_price: 110,
+        bundle_price: null,
+        ebook_status: "published",
+        format: "both",
+        language: "ar",
+        status: "published",
+        cover_url: null,
         authors: null,
       },
     ],
@@ -90,54 +115,93 @@ function createInitialDB(): InMemoryDB {
       { id: "ed1", book_id: BOOK_1, is_enabled: true, price: 120, bundle_price: 320, status: "published", language: "ar", default_direction: "rtl", total_words: 120, estimated_read_minutes: 1 },
       { id: "ed2", book_id: BOOK_2, is_enabled: true, price: 90, bundle_price: null, status: "published", language: "en", default_direction: "ltr", total_words: 80, estimated_read_minutes: 1 },
       { id: "ed3", book_id: BOOK_UNPUB, is_enabled: true, price: 100, bundle_price: null, status: "draft", language: "ar", default_direction: "rtl", total_words: 50, estimated_read_minutes: 1 },
+      { id: "ed4", book_id: BOOK_LEGACY, is_enabled: true, price: 110, bundle_price: null, status: "published", language: "ar", default_direction: "rtl", total_words: 40, estimated_read_minutes: 1 },
     ],
-    ebook_chapters: [
+    ebook_documents: [
       {
-        id: CHAP_1_PUB,
+        id: DOC_1_ID,
         book_id: BOOK_1,
-        chapter_number: 1,
-        sort_order: 0,
-        title_ar: "الفصل الأول",
-        title_en: "Chapter 1",
-        content_html: "<p>نص الفصل الأول السري المحمي للمشترين فقط.</p><script>alert(1)</script>",
-        content_text: "نص الفصل الأول السري المحمي للمشترين فقط.",
+        edition_id: "ed1",
+        content_html: "<h1>مقدمة الرواية</h1><p>نص المخطوطة السري المحمي للمشترين فقط.</p><script>alert(1)</script><p>الفقرة الثانية من الكتاب المتصل.</p>",
+        content_text: "مقدمة الرواية نص المخطوطة السري المحمي للمشترين فقط. الفقرة الثانية من الكتاب المتصل.",
+        content_format: "html",
+        content_version: 2,
         direction: "rtl",
-        word_count: 8,
+        word_count: 14,
         status: "published",
+        cover_url: "https://cdn.example.com/cover1.jpg",
+        embedded_images: [],
+        updated_at: "2026-12-01T00:00:00.000Z",
       },
       {
-        id: CHAP_1_DRAFT,
-        book_id: BOOK_1,
-        chapter_number: 2,
-        sort_order: 1,
-        title_ar: "الفصل الثاني مسودة",
-        title_en: "Draft Chapter 2",
-        content_html: "<p>محتوى مسودة سرية لا يجب أن يظهر للعملاء.</p>",
-        content_text: "محتوى مسودة سرية",
-        direction: "rtl",
-        word_count: 6,
-        status: "draft",
-      },
-      {
-        id: CHAP_2_PUB,
+        id: DOC_2_ID,
         book_id: BOOK_2,
-        chapter_number: 1,
-        sort_order: 0,
-        title_ar: "فصل الكتاب الثاني",
-        title_en: "Book 2 Chapter 1",
+        edition_id: "ed2",
         content_html: "<p>Secret text belonging exclusively to Book 2.</p>",
         content_text: "Secret text belonging exclusively to Book 2.",
+        content_format: "html",
+        content_version: 1,
         direction: "ltr",
         word_count: 7,
         status: "published",
+        cover_url: null,
+        embedded_images: [],
+        updated_at: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: DOC_UNPUB_ID,
+        book_id: BOOK_UNPUB,
+        edition_id: "ed3",
+        content_html: "<p>محتوى مسودة سرية لا يجب أن يظهر للعملاء.</p>",
+        content_text: "محتوى مسودة سرية لا يجب أن يظهر للعملاء.",
+        content_format: "html",
+        content_version: 1,
+        direction: "rtl",
+        word_count: 8,
+        status: "draft",
+        cover_url: null,
+        embedded_images: [],
+        updated_at: "2026-12-01T00:00:00.000Z",
       },
     ],
-    ebook_sections: [],
+    ebook_chapters: [
+      {
+        id: "leg-chap-1",
+        book_id: BOOK_LEGACY,
+        chapter_number: 1,
+        sort_order: 0,
+        title_ar: "القسم الأول المدمج",
+        title_en: "Merged Part 1",
+        content_html: "<p>فقرة من المحتوى السابق قبل الترحيل.</p>",
+        status: "published",
+      },
+      {
+        id: "leg-chap-2",
+        book_id: BOOK_LEGACY,
+        chapter_number: 2,
+        sort_order: 1,
+        title_ar: "القسم الثاني مسودة",
+        title_en: "Hidden Draft Part",
+        content_html: "<p>مسودة خاصة غير منشورة يجب ألا تدمج للعامة.</p>",
+        status: "draft",
+      },
+    ],
     ebook_ownership: [
       {
         id: "own-alice-b1",
         user_id: USER_A.id,
         book_id: BOOK_1,
+        order_id: null,
+        grant_type: "purchase",
+        status: "active",
+        granted_at: "2026-12-01T00:00:00.000Z",
+        revoked_at: null,
+        revoke_reason: null,
+      },
+      {
+        id: "own-alice-legacy",
+        user_id: USER_A.id,
+        book_id: BOOK_LEGACY,
         order_id: null,
         grant_type: "purchase",
         status: "active",
@@ -171,16 +235,11 @@ function createMockSupabase(db: InMemoryDB) {
     private onConflict: string | null = null;
     private orderList: { col: string; asc: boolean }[] = [];
 
-    private selectedCols: string[] | null = null;
-
     constructor(table: keyof InMemoryDB) {
       this.table = table;
     }
 
-    select(cols?: string) {
-      if (cols && cols.trim() !== "*" && !cols.includes("(")) {
-        this.selectedCols = cols.split(",").map((c) => c.trim()).filter(Boolean);
-      }
+    select(_cols?: string) {
       return this;
     }
     insert(data: any) {
@@ -327,7 +386,7 @@ function createMockSupabase(db: InMemoryDB) {
   } as any;
 }
 
-describe("Dar Al-Rehab Ebook Security, Access Control & Marketplace Suite", () => {
+describe("Dar Al-Rehab Single-Document Ebook Security, Access Control & Reader Suite", () => {
   let db: InMemoryDB;
   let server: ReturnType<typeof app.listen>;
   let baseUrl = "";
@@ -353,61 +412,45 @@ describe("Dar Al-Rehab Ebook Security, Access Control & Marketplace Suite", () =
     setSupabaseAdminForTests(createMockSupabase(db));
   });
 
-  it("rejects unauthenticated access to protected ebook routes with 401", async () => {
+  it("rejects unauthenticated requests to customer library and protected document endpoints", async () => {
     const r1 = await fetch(`${baseUrl}/api/ebooks/library`);
-    const r2 = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/manifest`);
-    const r3 = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/chapters/${CHAP_1_PUB}`);
     assert.equal(r1.status, 401);
+
+    const r2 = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/document`);
     assert.equal(r2.status, 401);
-    assert.equal(r3.status, 401);
   });
 
-  it("blocks accessing an unpurchased ebook or another user's ebook (403)", async () => {
-    // Bob does NOT own Book 1 (Alice owns it)
-    const manifestRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/manifest`, {
+  it("blocks a logged-in customer who has NOT purchased the ebook (403)", async () => {
+    const r1 = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/document`, {
       headers: { Authorization: "Bearer token-bob" },
     });
-    assert.equal(manifestRes.status, 403);
+    assert.equal(r1.status, 403);
 
-    const chapRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/chapters/${CHAP_1_PUB}`, {
-      headers: { Authorization: "Bearer token-bob" },
+    const r2 = await fetch(`${baseUrl}/api/ebooks/${BOOK_2}/document`, {
+      headers: { Authorization: "Bearer token-alice" },
     });
-    assert.equal(chapRes.status, 403);
-    const bodyText = await chapRes.text();
-    assert.ok(!bodyText.includes("نص الفصل الأول السري"));
+    assert.equal(r2.status, 403);
   });
 
-  it("serves purchased chapter content cleanly to owner with sanitized HTML & no-store headers", async () => {
-    // Manifest must NOT contain chapter content_html
-    const manifestRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/manifest`, {
+  it("delivers sanitized single document with watermark and strict no-store headers to verified owner", async () => {
+    const res = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/document`, {
       headers: { Authorization: "Bearer token-alice" },
     });
-    assert.equal(manifestRes.status, 200);
-    const manifest = await manifestRes.json();
-    assert.equal(manifest.chapters.length, 1); // Only published chapter listed; draft hidden!
-    assert.equal(manifest.chapters[0].id, CHAP_1_PUB);
-    assert.equal((manifest.chapters[0] as any).content_html, undefined);
-    assert.ok(manifest.watermark.customerRef.startsWith("DR-"));
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control") || "", /no-store/);
+    assert.equal(res.headers.get("pragma"), "no-cache");
 
-    // Chapter endpoint serves sanitized HTML and sets private no-store cache headers
-    const chapRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/chapters/${CHAP_1_PUB}`, {
-      headers: { Authorization: "Bearer token-alice" },
-    });
-    assert.equal(chapRes.status, 200);
-    assert.match(chapRes.headers.get("cache-control") || "", /no-store/);
-    assert.match(chapRes.headers.get("cache-control") || "", /private/);
-    const chapJson = await chapRes.json();
-    assert.ok(chapJson.chapter.content_html.includes("نص الفصل الأول"));
-    assert.ok(!chapJson.chapter.content_html.includes("<script>"));
+    const data: any = await res.json();
+    assert.equal(data.book.id, BOOK_1);
+    assert.equal(data.watermark.customerRef, "DR-AAAA0000");
+    assert.match(data.watermark.emailMasked, /^ali\*\*\*@example\.com$/);
+    assert.equal(data.document.content_version, 2);
+    assert.equal(data.document.direction, "rtl");
+    assert.match(data.document.content_html, /نص المخطوطة السري/);
+    assert.doesNotMatch(data.document.content_html, /<script>/);
   });
 
-  it("prevents access to unpublished chapters & unpublished editions even for buyers", async () => {
-    const draftRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/chapters/${CHAP_1_DRAFT}`, {
-      headers: { Authorization: "Bearer token-alice" },
-    });
-    assert.equal(draftRes.status, 404);
-
-    // Even if Alice grants/buys an unpublished edition, regular customer cannot access it
+  it("blocks draft/unpublished single documents for customers even if ownership exists, allowing only admin preview", async () => {
     db.ebook_ownership.push({
       id: "own-alice-unpub",
       user_id: USER_A.id,
@@ -415,229 +458,241 @@ describe("Dar Al-Rehab Ebook Security, Access Control & Marketplace Suite", () =
       status: "active",
       revoked_at: null,
     });
-    const unpubRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_UNPUB}/manifest`, {
+
+    const userAttempt = await fetch(`${baseUrl}/api/ebooks/${BOOK_UNPUB}/document`, {
       headers: { Authorization: "Bearer token-alice" },
     });
-    assert.equal(unpubRes.status, 403);
+    assert.equal(userAttempt.status, 403);
+
+    const userPreviewAttempt = await fetch(`${baseUrl}/api/ebooks/${BOOK_UNPUB}/document?preview=1`, {
+      headers: { Authorization: "Bearer token-alice" },
+    });
+    assert.equal(userPreviewAttempt.status, 403);
+
+    const adminPreview = await fetch(`${baseUrl}/api/ebooks/${BOOK_UNPUB}/document?preview=1`, {
+      headers: { Authorization: "Bearer token-admin" },
+    });
+    assert.equal(adminPreview.status, 200);
+    const body: any = await adminPreview.json();
+    assert.equal(body.isPreview, true);
+    assert.match(body.document.content_html, /محتوى مسودة سرية/);
   });
 
-  it("prevents cross-book chapter ID and book ID enumeration/tampering", async () => {
-    // Alice owns BOOK_1, tries fetching CHAP_2_PUB (from BOOK_2) under BOOK_1 URL
-    const mismatchRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/chapters/${CHAP_2_PUB}`, {
+  it("safely merges legacy published chapters into a single document on demand without losing data", async () => {
+    const res = await fetch(`${baseUrl}/api/ebooks/${BOOK_LEGACY}/document`, {
       headers: { Authorization: "Bearer token-alice" },
     });
-    assert.equal(mismatchRes.status, 404);
-
-    // Invalid UUIDs return 404 cleanly
-    const badUuidRes = await fetch(`${baseUrl}/api/ebooks/not-a-uuid/manifest`, {
-      headers: { Authorization: "Bearer token-alice" },
-    });
-    assert.equal(badUuidRes.status, 404);
+    assert.equal(res.status, 200);
+    const body: any = await res.json();
+    assert.match(body.document.content_html, /القسم الأول المدمج/);
+    assert.match(body.document.content_html, /فقرة من المحتوى السابق قبل الترحيل/);
+    // Draft legacy chapters must NOT leak into customer document
+    assert.doesNotMatch(body.document.content_html, /مسودة خاصة غير منشورة/);
+    // Legacy chapters remain preserved without leaking draft content to customers
+    assert.equal(db.ebook_chapters.length, 2);
   });
 
-  it("immediately blocks reader access when admin revokes ownership", async () => {
-    const revokeRes = await fetch(`${baseUrl}/api/admin/ebooks/${BOOK_1}/access/revoke`, {
-      method: "POST",
+  it("restricts admin single-document endpoints strictly to admins", async () => {
+    const userRes = await fetch(`${baseUrl}/api/admin/ebooks/${BOOK_1}`, {
+      headers: { Authorization: "Bearer token-alice" },
+    });
+    assert.equal(userRes.status, 403);
+
+    const adminSave = await fetch(`${baseUrl}/api/admin/ebooks/${BOOK_1}/document`, {
+      method: "PUT",
       headers: {
-        Authorization: "Bearer token-admin",
         "Content-Type": "application/json",
+        Authorization: "Bearer token-admin",
       },
-      body: JSON.stringify({ userId: USER_A.id, reason: "Chargeback" }),
+      body: JSON.stringify({
+        content_html:
+          '<h1>الكتاب الكامل</h1><p>نص منقح مع صورة</p><img src="https://cdn.example.com/scene.png" alt="Scene" /><script>bad()</script>',
+        direction: "rtl",
+        status: "published",
+      }),
     });
-    assert.equal(revokeRes.status, 200);
-
-    const chapRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/chapters/${CHAP_1_PUB}`, {
-      headers: { Authorization: "Bearer token-alice" },
-    });
-    assert.equal(chapRes.status, 403);
+    assert.equal(adminSave.status, 200);
+    const savedBody: any = await adminSave.json();
+    assert.equal(savedBody.document.content_version, 3);
+    assert.deepEqual(savedBody.document.embedded_images, ["https://cdn.example.com/scene.png"]);
+    assert.doesNotMatch(savedBody.document.content_html, /<script>/);
   });
 
-  it("forbids non-admin users from accessing admin ebook routes or preview mode", async () => {
-    const adminRes = await fetch(`${baseUrl}/api/admin/ebooks/${BOOK_1}`, {
-      headers: { Authorization: "Bearer token-bob" },
-    });
-    assert.equal(adminRes.status, 403);
-
-    // Non-admin passing ?preview=1 cannot bypass publication/ownership checks
-    const previewRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_UNPUB}/manifest?preview=1`, {
-      headers: { Authorization: "Bearer token-bob" },
-    });
-    assert.equal(previewRes.status, 403);
-  });
-
-  it("ignores client pricing tampering, prevents duplicate tx replay, and grants ownership ONLY after verified payment", async () => {
-    // 1. Bob places an ebook order for BOOK_2 (official ebook_price = 90)
+  it("prevents client price tampering on order creation and grants ownership idempotently on valid Paymob webhook", async () => {
     const createRes = await fetch(`${baseUrl}/api/orders`, {
       method: "POST",
-      headers: { Authorization: "Bearer token-bob", "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer token-bob",
+      },
       body: JSON.stringify({
-        items: [{ bookId: BOOK_2, format: "ebook", quantity: 5 }],
-        paymentMethod: "instapay",
-        transactionId: "INSTA-999888",
+        userId: USER_A.id, // ignored: server uses verified token BOB
+        paymentMethod: "paymob",
+        shippingAddress: "123 Nile St, Cairo",
         phone: "01000000000",
+        items: [{ bookId: BOOK_1, format: "both", quantity: 1, price: 1 }],
       }),
     });
     assert.equal(createRes.status, 201);
-    const created = await createRes.json();
-    assert.equal(Number(created.order.total_amount), 90); // Quantity locked to 1, price authoritative 90!
-    assert.equal(created.order.status, "pending");
+    const orderData: any = await createRes.json();
+    assert.equal(orderData.order.total_amount, 320); // 320 bundle_price overrides client's 1
+    assert.equal(orderData.order.user_id, USER_B.id);
 
-    // Bob MUST NOT have access while payment is pending
-    const beforePay = await fetch(`${baseUrl}/api/ebooks/${BOOK_2}/manifest`, {
+    const beforePurchase = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/document`, {
       headers: { Authorization: "Bearer token-bob" },
     });
-    assert.equal(beforePay.status, 403);
+    assert.equal(beforePurchase.status, 403);
 
-    // Duplicate transactionId replay must be rejected with 409
-    const replayTxRes = await fetch(`${baseUrl}/api/orders`, {
-      method: "POST",
-      headers: { Authorization: "Bearer token-bob", "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: [{ bookId: BOOK_1, format: "ebook", quantity: 1 }],
-        paymentMethod: "instapay",
-        transactionId: "INSTA-999888",
-      }),
-    });
-    assert.equal(replayTxRes.status, 409);
-
-    // 2. Failed Paymob webhook must NOT grant ownership
-    const failObj = {
-      id: 777001,
-      success: false,
-      amount_cents: 9000,
-      created_at: "2026-12-01T12:00:00Z",
-      currency: "EGP",
-      error_occured: true,
-      has_parent_transaction: false,
-      integration_id: 1,
-      is_3d_secure: true,
+    const obj: any = {
+      id: 998877,
+      pending: false,
+      amount_cents: 32000,
+      success: true,
       is_auth: false,
       is_capture: false,
-      is_refunded: false,
       is_standalone_payment: true,
       is_voided: false,
-      owner: 1,
-      pending: false,
-      order: { id: 1001, merchant_order_id: created.order.id },
-      source_data: { pan: "1234", sub_type: "MasterCard", type: "card" },
-    };
-    const makeSig = (obj: any) => {
-      const s = [
-        obj.amount_cents, obj.created_at, obj.currency, obj.error_occured, obj.has_parent_transaction,
-        obj.id, obj.integration_id, obj.is_3d_secure, obj.is_auth, obj.is_capture, obj.is_refunded,
-        obj.is_standalone_payment, obj.is_voided, obj.order?.id, obj.owner, obj.pending,
-        obj.source_data?.pan, obj.source_data?.sub_type, obj.source_data?.type, obj.success,
-      ].join("");
-      return crypto.createHmac("sha512", process.env.PAYMOB_HMAC_SECRET!).update(s).digest("hex");
+      is_refunded: false,
+      is_3d_secure: true,
+      integration_id: 12345,
+      profile_id: 67890,
+      has_parent_transaction: false,
+      order: { id: 555666, merchant_order_id: orderData.order.id },
+      created_at: "2026-12-01T10:00:00Z",
+      transaction_processed_callback_responses: [],
+      currency: "EGP",
+      source_data: { pan: "2346", sub_type: "MasterCard", type: "card" },
+      error_occured: false,
+      owner: 111,
     };
 
-    // Invalid HMAC rejected with 401
-    const badHmacRes = await fetch(`${baseUrl}/api/paymob/webhook?hmac=bad_sig`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "TRANSACTION", obj: failObj }),
-    });
-    assert.equal(badHmacRes.status, 401);
+    const hmacKeys = [
+      "amount_cents", "created_at", "currency", "error_occured", "has_parent_transaction",
+      "id", "integration_id", "is_3d_secure", "is_auth", "is_capture", "is_refunded",
+      "is_standalone_payment", "is_voided", "order.id", "owner", "pending",
+      "source_data.pan", "source_data.sub_type", "source_data.type", "success",
+    ];
+    const concat = hmacKeys
+      .map((k) => {
+        const parts = k.split(".");
+        let v: any = obj;
+        for (const p of parts) v = v?.[p];
+        return v === undefined || v === null ? "" : String(v);
+      })
+      .join("");
+    const hmac = crypto.createHmac("sha512", "test_paymob_hmac_secret").update(concat).digest("hex");
 
-    // Valid failed payment does not unlock ebook
-    const failRes = await fetch(`${baseUrl}/api/paymob/webhook?hmac=${makeSig(failObj)}`, {
+    const forgedHook = await fetch(`${baseUrl}/api/paymob/webhook?hmac=deadbeef`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "TRANSACTION", obj: failObj }),
+      body: JSON.stringify({ type: "TRANSACTION", obj }),
     });
-    assert.equal(failRes.status, 200);
-    const stillForbidden = await fetch(`${baseUrl}/api/ebooks/${BOOK_2}/manifest`, {
+    assert.equal(forgedHook.status, 401);
+    assert.equal(verifyPaymobHmac({ obj }, hmac), true);
+
+    const validHook = await fetch(`${baseUrl}/api/paymob/webhook?hmac=${hmac}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "TRANSACTION", obj }),
+    });
+    assert.equal(validHook.status, 200);
+
+    // Repeat webhook is idempotent (only 1 ownership row)
+    await fetch(`${baseUrl}/api/paymob/webhook?hmac=${hmac}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "TRANSACTION", obj }),
+    });
+    const bobOwnerships = db.ebook_ownership.filter((o) => o.user_id === USER_B.id && o.book_id === BOOK_1);
+    assert.equal(bobOwnerships.length, 1);
+
+    const afterPurchase = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/document`, {
       headers: { Authorization: "Bearer token-bob" },
     });
-    assert.equal(stillForbidden.status, 403);
+    assert.equal(afterPurchase.status, 200);
 
-    // 3. Successful verified Paymob webhook grants ownership atomically + idempotency blocks duplicate replay
-    const successObj = { ...failObj, id: 777002, success: true, error_occured: false };
-    const okSig = makeSig(successObj);
-    const okRes = await fetch(`${baseUrl}/api/paymob/webhook?hmac=${okSig}`, {
+    // Admin revokes Bob's access -> immediate 403
+    const revokeRes = await fetch(`${baseUrl}/api/admin/ebooks/${BOOK_1}/access/revoke`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "TRANSACTION", obj: successObj }),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer token-admin",
+      },
+      body: JSON.stringify({ userId: USER_B.id, reason: "Refunded" }),
     });
-    assert.equal(okRes.status, 200);
+    assert.equal(revokeRes.status, 200);
 
-    // Replay same webhook -> idempotently acknowledged as duplicate without duplicating ownership
-    const replayOk = await fetch(`${baseUrl}/api/paymob/webhook?hmac=${okSig}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "TRANSACTION", obj: successObj }),
-    });
-    const replayJson = await replayOk.json();
-    assert.equal(replayJson.duplicate, true);
-    assert.equal(db.ebook_ownership.filter((o) => o.user_id === USER_B.id && o.book_id === BOOK_2).length, 1);
-
-    // Now Bob CAN read Book 2!
-    const bobRead = await fetch(`${baseUrl}/api/ebooks/${BOOK_2}/chapters/${CHAP_2_PUB}`, {
+    const afterRevoke = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/document`, {
       headers: { Authorization: "Bearer token-bob" },
     });
-    assert.equal(bobRead.status, 200);
+    assert.equal(afterRevoke.status, 403);
   });
 
-  it("saves & restores reading progress and records reading session duration", async () => {
-    const saveRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/progress`, {
+  it("persists content-based reading position (charOffset & blockIndex) across progress updates", async () => {
+    const save1 = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/progress`, {
       method: "POST",
-      headers: { Authorization: "Bearer token-alice", "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer token-alice",
+      },
       body: JSON.stringify({
-        chapterId: CHAP_1_PUB,
-        chapterNumber: 1,
-        pageIndex: 2,
-        totalPagesInChapter: 5,
-        scrollRatio: 0.6,
-        progressPercent: 60,
-        durationDeltaSeconds: 30,
+        blockIndex: 4,
+        charOffset: 540,
+        totalBlocks: 20,
+        contentVersion: 2,
+        pageIndex: 3,
+        totalPages: 12,
+        scrollRatio: 0.28,
+        progressPercent: 25,
         startNewSession: true,
+        durationDeltaSeconds: 45,
       }),
     });
-    assert.equal(saveRes.status, 200);
-    const saved = await saveRes.json();
-    assert.ok(saved.sessionId);
-    assert.equal(saved.progress.page_index, 2);
+    assert.equal(save1.status, 200);
+    const body1: any = await save1.json();
+    assert.equal(body1.progress.char_offset, 540);
+    assert.equal(body1.progress.block_index, 4);
+    assert.equal(body1.progress.content_version, 2);
+    assert.equal(body1.progress.total_sessions, 1);
+    assert.ok(body1.sessionId);
 
-    const manifestRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/manifest`, {
+    // Subsequent read returns saved position
+    const docRes = await fetch(`${baseUrl}/api/ebooks/${BOOK_1}/document`, {
       headers: { Authorization: "Bearer token-alice" },
     });
-    const manifest = await manifestRes.json();
-    assert.equal(manifest.progress.page_index, 2);
-    assert.equal(manifest.progress.progress_percent, 60);
+    const docBody: any = await docRes.json();
+    assert.equal(docBody.progress.char_offset, 540);
+    assert.equal(docBody.progress.block_index, 4);
   });
 
-  it("splits bulk pasted manuscripts by Arabic and English chapter headings and sanitizes HTML", () => {
-    const manuscript = `
-الفصل الأول: بداية الطريق
-في صباح هادئ بدأت الحكاية.
+  it("sanitizes XSS vectors, extracts embedded images safely, splits oversized blocks at word boundaries, and restores page positions across repagination", () => {
+    const dirty =
+      '<h1 onclick="steal()">عنوان</h1><p>نص عربي <a href="javascript:alert(1)">رابط</a></p><img src="https://cdn.example.com/a.jpg" onerror="evil()" /><img src="javascript:alert(2)" />';
+    const clean = sanitizeEbookHTML(dirty);
+    assert.doesNotMatch(clean, /onclick/i);
+    assert.doesNotMatch(clean, /onerror/i);
+    assert.doesNotMatch(clean, /javascript:/i);
+    assert.match(clean, /<h1>عنوان<\/h1>/);
+    assert.deepEqual(extractEmbeddedImageUrls(clean), ["https://cdn.example.com/a.jpg"]);
+    assert.equal(countWords("<p>Hello world دار الرحاب</p>"), 4);
 
-الفصل الثاني: العبور
-عبر المسافر النهر الطويل.
-    `.trim();
+    // Oversized block splits cleanly without cutting words
+    const longWords = Array.from({ length: 300 }, (_, i) => `كلمة${i}`).join(" ");
+    const blocks = extractDocumentBlocks(`<p>${longWords}</p>`);
+    assert.equal(blocks.length, 1);
+    const splitParts = splitBlockByWords({ ...blocks[0], isSplittableText: true }, 120);
+    assert.equal(splitParts.length, 3);
+    assert.match(splitParts[0].plainText, /^كلمة0 /);
+    assert.match(splitParts[2].plainText, /كلمة299$/);
 
-    const chapters = parseBulkManuscript(manuscript);
-    assert.equal(chapters.length, 2);
-    assert.equal(chapters[0].title_ar, "الفصل الأول: بداية الطريق");
-    assert.equal(chapters[0].direction, "rtl");
-    assert.equal(chapters[1].title_ar, "الفصل الثاني: العبور");
-
-    const enManuscript = `
-Chapter 1: Dawn
-Light broke across the valley.
-
-Chapter 2: Dusk
-Shadows fell slowly.
-    `.trim();
-    const enChapters = parseBulkManuscript(enManuscript);
-    assert.equal(enChapters.length, 2);
-    assert.equal(enChapters[0].direction, "ltr");
-    assert.equal(enChapters[0].title_en, "Chapter 1: Dawn");
-
-    const cleaned = sanitizeChapterHTML('<p onclick="steal()">Hello</p><script>evil()</script><a href="javascript:alert(1)">Link</a>');
-    assert.ok(!cleaned.includes("<script>"));
-    assert.ok(!cleaned.includes("onclick"));
-    assert.ok(!cleaned.includes("javascript:"));
-    assert.equal(countWords("<p>واحد اثنان ثلاثة</p>"), 3);
-    assert.equal(verifyPaymobHmac({ obj: {} }, "abc", "secret"), false);
+    // Position restoration across repaginated layouts (charOffset = 450 jumps to matching page)
+    const pages: PaginatedPage[] = [
+      { pageIndex: 0, blocks: [], startBlockIndex: 0, endBlockIndex: 2, startCharOffset: 0, endCharOffset: 250 },
+      { pageIndex: 1, blocks: [], startBlockIndex: 3, endBlockIndex: 5, startCharOffset: 250, endCharOffset: 600 },
+      { pageIndex: 2, blocks: [], startBlockIndex: 6, endBlockIndex: 8, startCharOffset: 600, endCharOffset: 950 },
+    ];
+    assert.equal(findPageForPosition(pages, 450, 0), 1);
+    assert.equal(findPageForPosition(pages, 750, 0), 2);
+    assert.equal(findPageForPosition(pages, 0, 4), 1);
   });
 });

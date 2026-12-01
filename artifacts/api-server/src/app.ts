@@ -40,14 +40,14 @@ const paymentLimiter = rateLimit({
 });
 app.use("/api/paymob", paymentLimiter);
 
-// ── PERFORMANCE: Limit request body size (5mb supports full manuscript bulk imports while preventing abuse)
-app.use(express.json({ limit: "5mb" }));
-app.use(express.urlencoded({ extended: true, limit: "5mb" }));
+// ── PERFORMANCE: Limit request body size (25mb supports complete long manuscripts while preventing abuse)
+app.use(express.json({ limit: "25mb" }));
+app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 // ── CORS: Allow only your actual domain in production
 app.use(cors({
   origin: process.env.ALLOWED_ORIGIN || "*",
-  methods: ["GET", "POST", "PATCH", "DELETE"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 }));
 
 // ── LOGGING

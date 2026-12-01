@@ -222,46 +222,25 @@ export interface Database {
         Insert: Partial<Database['public']['Tables']['ebook_editions']['Row']> & { book_id: string };
         Update: Partial<Database['public']['Tables']['ebook_editions']['Row']>;
       };
-      ebook_chapters: {
+      ebook_documents: {
         Row: {
           id: string;
           book_id: string;
           edition_id: string | null;
-          chapter_number: number;
-          sort_order: number;
-          title_ar: string;
-          title_en: string;
-          description_ar: string | null;
-          description_en: string | null;
-          cover_url: string | null;
           content_html: string;
           content_text: string;
+          content_format: string;
+          content_version: number;
           direction: 'rtl' | 'ltr' | 'auto';
           word_count: number;
           status: 'draft' | 'published' | 'unpublished';
+          cover_url: string | null;
+          embedded_images: string[];
           created_at: string;
           updated_at: string;
         };
-        Insert: Partial<Database['public']['Tables']['ebook_chapters']['Row']> & { book_id: string };
-        Update: Partial<Database['public']['Tables']['ebook_chapters']['Row']>;
-      };
-      ebook_sections: {
-        Row: {
-          id: string;
-          chapter_id: string;
-          book_id: string;
-          section_number: number;
-          sort_order: number;
-          title_ar: string;
-          title_en: string;
-          content_html: string;
-          direction: 'rtl' | 'ltr' | 'auto';
-          status: 'draft' | 'published' | 'unpublished';
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: Partial<Database['public']['Tables']['ebook_sections']['Row']> & { chapter_id: string; book_id: string };
-        Update: Partial<Database['public']['Tables']['ebook_sections']['Row']>;
+        Insert: Partial<Database['public']['Tables']['ebook_documents']['Row']> & { book_id: string };
+        Update: Partial<Database['public']['Tables']['ebook_documents']['Row']>;
       };
       ebook_ownership: {
         Row: {
@@ -284,13 +263,14 @@ export interface Database {
           id: string;
           user_id: string;
           book_id: string;
-          chapter_id: string | null;
-          chapter_number: number;
+          block_index: number;
+          char_offset: number;
+          total_blocks: number;
+          content_version: number;
           page_index: number;
           total_pages_in_chapter: number;
           scroll_ratio: number;
           progress_percent: number;
-          bookmarked_chapters: string[] | null;
           total_sessions: number;
           total_duration_seconds: number;
           last_read_at: string;
@@ -305,7 +285,6 @@ export interface Database {
           id: string;
           user_id: string;
           book_id: string;
-          chapter_id: string | null;
           started_at: string;
           last_heartbeat_at: string;
           ended_at: string | null;

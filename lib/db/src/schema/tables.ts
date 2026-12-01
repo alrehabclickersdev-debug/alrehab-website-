@@ -87,7 +87,7 @@ export const books = pgTable("books", {
   imageStorageType: text("image_storage_type").default("local"),
 });
 
-// Ebook Editions
+// Ebook Editions (non-sensitive pricing & metadata)
 export const ebookEditions = pgTable("ebook_editions", {
   id: uuid("id").primaryKey().defaultRandom(),
   bookId: uuid("book_id").notNull().unique().references(() => books.id, { onDelete: "cascade" }),
@@ -105,39 +105,20 @@ export const ebookEditions = pgTable("ebook_editions", {
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
 });
 
-// Ebook Chapters
-export const ebookChapters = pgTable("ebook_chapters", {
+// Ebook Documents (One continuous protected rich-text manuscript per book)
+export const ebookDocuments = pgTable("ebook_documents", {
   id: uuid("id").primaryKey().defaultRandom(),
-  bookId: uuid("book_id").notNull().references(() => books.id, { onDelete: "cascade" }),
-  editionId: uuid("edition_id").references(() => ebookEditions.id, { onDelete: "cascade" }),
-  chapterNumber: integer("chapter_number").notNull().default(1),
-  sortOrder: integer("sort_order").notNull().default(0),
-  titleAr: text("title_ar").notNull().default(""),
-  titleEn: text("title_en").notNull().default(""),
-  descriptionAr: text("description_ar"),
-  descriptionEn: text("description_en"),
-  coverUrl: text("cover_url"),
+  bookId: uuid("book_id").notNull().unique().references(() => books.id, { onDelete: "cascade" }),
+  editionId: uuid("edition_id").unique().references(() => ebookEditions.id, { onDelete: "cascade" }),
   contentHtml: text("content_html").notNull().default(""),
   contentText: text("content_text").notNull().default(""),
+  contentFormat: text("content_format").notNull().default("html"),
+  contentVersion: integer("content_version").notNull().default(1),
   direction: text("direction").notNull().default("auto"),
   wordCount: integer("word_count").notNull().default(0),
   status: text("status").notNull().default("draft"),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-});
-
-// Ebook Sections
-export const ebookSections = pgTable("ebook_sections", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  chapterId: uuid("chapter_id").notNull().references(() => ebookChapters.id, { onDelete: "cascade" }),
-  bookId: uuid("book_id").notNull().references(() => books.id, { onDelete: "cascade" }),
-  sectionNumber: integer("section_number").notNull().default(1),
-  sortOrder: integer("sort_order").notNull().default(0),
-  titleAr: text("title_ar").notNull().default(""),
-  titleEn: text("title_en").notNull().default(""),
-  contentHtml: text("content_html").notNull().default(""),
-  direction: text("direction").notNull().default("auto"),
-  status: text("status").notNull().default("published"),
+  coverUrl: text("cover_url"),
+  embeddedImages: text("embedded_images").array().default([]).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
 });
@@ -193,18 +174,19 @@ export const ebookPaymentEvents = pgTable("ebook_payment_events", {
   processedAt: timestamp("processed_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
 });
 
-// Reading Progress
+// Reading Progress (content-based offset & block position)
 export const readingProgress = pgTable("reading_progress", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
   bookId: uuid("book_id").notNull().references(() => books.id, { onDelete: "cascade" }),
-  chapterId: uuid("chapter_id").references(() => ebookChapters.id, { onDelete: "set null" }),
-  chapterNumber: integer("chapter_number").notNull().default(1),
+  blockIndex: integer("block_index").notNull().default(0),
+  charOffset: integer("char_offset").notNull().default(0),
+  totalBlocks: integer("total_blocks").notNull().default(0),
+  contentVersion: integer("content_version").notNull().default(1),
   pageIndex: integer("page_index").notNull().default(0),
   totalPagesInChapter: integer("total_pages_in_chapter").notNull().default(1),
   scrollRatio: numeric("scroll_ratio", { precision: 5, scale: 4 }).notNull().default("0"),
   progressPercent: numeric("progress_percent", { precision: 5, scale: 2 }).notNull().default("0"),
-  bookmarkedChapters: uuid("bookmarked_chapters").array().default([]),
   totalSessions: integer("total_sessions").notNull().default(0),
   totalDurationSeconds: integer("total_duration_seconds").notNull().default(0),
   lastReadAt: timestamp("last_read_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
@@ -217,7 +199,6 @@ export const readingSessions = pgTable("reading_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
   bookId: uuid("book_id").notNull().references(() => books.id, { onDelete: "cascade" }),
-  chapterId: uuid("chapter_id").references(() => ebookChapters.id, { onDelete: "set null" }),
   startedAt: timestamp("started_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   endedAt: timestamp("ended_at", { withTimezone: true, mode: "string" }),
@@ -248,19 +229,9 @@ export const orderItemsRelations = relations(orderItems, ({ one }) => ({
   book: one(books, { fields: [orderItems.bookId], references: [books.id] }),
 }));
 
-export const booksRelations = relations(books, ({ one, many }) => ({
+export const booksRelations = relations(books, ({ one }) => ({
   author: one(authors, { fields: [books.authorId], references: [authors.id] }),
   world: one(worlds, { fields: [books.worldId], references: [worlds.id] }),
   ebookEdition: one(ebookEditions, { fields: [books.id], references: [ebookEditions.bookId] }),
-  chapters: many(ebookChapters),
-}));
-
-export const ebookChaptersRelations = relations(ebookChapters, ({ one, many }) => ({
-  book: one(books, { fields: [ebookChapters.bookId], references: [books.id] }),
-  sections: many(ebookSections),
-}));
-
-export const ebookSectionsRelations = relations(ebookSections, ({ one }) => ({
-  chapter: one(ebookChapters, { fields: [ebookSections.chapterId], references: [ebookChapters.id] }),
-  book: one(books, { fields: [ebookSections.bookId], references: [books.id] }),
+  ebookDocument: one(ebookDocuments, { fields: [books.id], references: [ebookDocuments.bookId] }),
 }));

@@ -120,7 +120,7 @@ function BookFormModal({ book, onClose }: { book?: Record<string, unknown> | nul
       if (shouldOpenEditor && saved?.id) {
         toast({
           title: 'تم حفظ الكتاب — جاري فتح محرر الكتاب الإلكتروني',
-          description: 'يمكنك الآن لصق محتوى الكتاب وتقسيم الفصول وحفظها.',
+          description: 'يمكنك الآن لصق محتوى الكتاب الكامل وحفظه.',
         });
         navigate(`/admin/books/${saved.id}/ebook`);
       } else {
@@ -260,7 +260,7 @@ function BookFormModal({ book, onClose }: { book?: Record<string, unknown> | nul
                 <Link href={`/admin/books/${book?.id}/ebook`}>
                   <span onClick={onClose} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600/25 border border-violet-500/40 text-violet-300 hover:bg-violet-600/40 text-xs font-bold cursor-pointer">
                     <Tablet size={13} />
-                    <span>فتح محرر فصول الكتاب الإلكتروني</span>
+                    <span>فتح محرر الكتاب الإلكتروني</span>
                   </span>
                 </Link>
               )}
@@ -517,7 +517,7 @@ export function AdminBooks() {
                   <div className="flex items-center gap-2 opacity-80 group-hover:opacity-100 transition-opacity">
                     <Link href={`/admin/books/${book.id}/ebook`}>
                       <span
-                        title="إدارة فصول الكتاب الإلكتروني"
+                        title="إدارة محتوى الكتاب الإلكتروني"
                         className="h-9 px-3 rounded-xl bg-violet-600/20 border border-violet-500/30 flex items-center gap-1.5 text-violet-300 hover:bg-violet-600 hover:text-white transition-all text-xs font-bold cursor-pointer"
                       >
                         <BookOpen size={13} />

@@ -3,8 +3,15 @@ import { z } from "zod";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin";
 import { requireAuth, requireAdmin, noCacheProtectedHeaders } from "../middleware/auth";
 import { standardLimiter } from "../middleware/rateLimiter";
-import { recalculateEditionMetrics } from "../lib/ebookAccess";
-import { isValidUuid, sanitizeChapterHTML, stripHtmlToText, countWords, detectTextDirection } from "../lib/htmlSanitizer";
+import { recalculateEditionMetrics, resolveOrBackfillDocument } from "../lib/ebookAccess";
+import {
+  isValidUuid,
+  sanitizeEbookHTML,
+  stripHtmlToText,
+  countWords,
+  detectTextDirection,
+  extractEmbeddedImageUrls,
+} from "../lib/htmlSanitizer";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -59,7 +66,6 @@ router.get("/analytics", async (_req: Request, res: Response) => {
       0
     );
 
-    // Aggregate per-book stats
     const statsByBook: Record<
       string,
       {
@@ -132,8 +138,7 @@ router.get("/analytics", async (_req: Request, res: Response) => {
     }
 
     for (const sess of sessionsRes.data || []) {
-      const st = ensureBookStat(sess.book_id);
-      st.totalSessions += 1;
+      ensureBookStat(sess.book_id).totalSessions += 1;
     }
 
     const allBookStats = Object.values(statsByBook).map((st) => {
@@ -160,7 +165,7 @@ router.get("/analytics", async (_req: Request, res: Response) => {
     const averageProgress =
       progressRows.length > 0 ? Number((globalProgressSum / progressRows.length).toFixed(1)) : 0;
     const completionRate =
-      progressRows.length > 0 ? Number(((globalCompletedCount / progressRows.length) * 100).toFixed(1)) : 0;
+      progressRows.length > 0 ? Number(((globalCompletedCount / progressRows.length).toFixed(1) as any) * 100) : 0;
 
     return res.json({
       summary: {
@@ -170,7 +175,8 @@ router.get("/analytics", async (_req: Request, res: Response) => {
         totalReadingSessions,
         totalReadingMinutes: Math.round(totalReadingSeconds / 60),
         averageProgress,
-        completionRate,
+        completionRate:
+          progressRows.length > 0 ? Number(((globalCompletedCount / progressRows.length) * 100).toFixed(1)) : 0,
         publishedEbooksCount: books.filter((b: any) => b.ebook_available && b.ebook_status === "published").length,
       },
       mostPurchased,
@@ -184,7 +190,7 @@ router.get("/analytics", async (_req: Request, res: Response) => {
 
 /**
  * GET /api/admin/ebooks/:bookId
- * Fetches full book, edition settings, ALL chapters, and ALL sections for Admin Editor.
+ * Fetches book, edition settings, and single continuous ebook document.
  */
 router.get("/:bookId", async (req: Request, res: Response) => {
   try {
@@ -194,42 +200,35 @@ router.get("/:bookId", async (req: Request, res: Response) => {
     }
 
     const supabase = getSupabaseAdmin();
-    const [bookRes, editionRes, chaptersRes, sectionsRes] = await Promise.all([
+    const [bookRes, editionRes] = await Promise.all([
       supabase.from("books").select("*, authors(id, name_ar, name_en)").eq("id", bookId).maybeSingle(),
       supabase.from("ebook_editions").select("*").eq("book_id", bookId).maybeSingle(),
-      supabase
-        .from("ebook_chapters")
-        .select("*")
-        .eq("book_id", bookId)
-        .order("sort_order", { ascending: true })
-        .order("chapter_number", { ascending: true }),
-      supabase
-        .from("ebook_sections")
-        .select("*")
-        .eq("book_id", bookId)
-        .order("sort_order", { ascending: true })
-        .order("section_number", { ascending: true }),
     ]);
 
     if (bookRes.error || !bookRes.data) {
       return res.status(404).json({ error: "Book not found" });
     }
 
-    const sectionsByChapter: Record<string, any[]> = {};
-    for (const sec of sectionsRes.data || []) {
-      if (!sectionsByChapter[sec.chapter_id]) sectionsByChapter[sec.chapter_id] = [];
-      sectionsByChapter[sec.chapter_id].push(sec);
-    }
-
-    const chapters = (chaptersRes.data || []).map((ch: any) => ({
-      ...ch,
-      sections: sectionsByChapter[ch.id] || [],
-    }));
+    const document = await resolveOrBackfillDocument(supabase, bookId, bookRes.data, editionRes.data, true);
 
     return res.json({
       book: bookRes.data,
       edition: editionRes.data || null,
-      chapters,
+      document: document || {
+        id: null,
+        book_id: bookId,
+        edition_id: editionRes.data?.id || null,
+        content_html: "",
+        content_text: "",
+        content_format: "html",
+        content_version: 1,
+        direction: editionRes.data?.default_direction || (bookRes.data.language === "en" ? "ltr" : "rtl"),
+        word_count: 0,
+        status: bookRes.data.ebook_status || "draft",
+        cover_url: bookRes.data.cover_url || null,
+        embedded_images: [],
+        updated_at: null,
+      },
     });
   } catch (err: any) {
     logger.error({ error: err?.message }, "Admin fetch ebook failed");
@@ -239,7 +238,7 @@ router.get("/:bookId", async (req: Request, res: Response) => {
 
 /**
  * PUT /api/admin/ebooks/:bookId/settings
- * Updates format availability, physical & ebook prices, bundle price, and ebook publication status.
+ * Updates format availability, physical & ebook prices, bundle price, and publication status.
  */
 const EditionSettingsSchema = z.object({
   physical_available: z.boolean().optional(),
@@ -319,6 +318,16 @@ router.put("/:bookId/settings", async (req: Request, res: Response) => {
       .single();
 
     if (edErr) throw edErr;
+
+    // Keep document status synced if a document already exists
+    await supabase
+      .from("ebook_documents")
+      .update({
+        status: parsed.data.ebook_status,
+        direction: parsed.data.default_direction || undefined,
+      })
+      .eq("book_id", bookId);
+
     await recalculateEditionMetrics(supabase, bookId);
 
     return res.json({ book: updatedBook, edition });
@@ -328,442 +337,112 @@ router.put("/:bookId/settings", async (req: Request, res: Response) => {
   }
 });
 
-const SectionInputSchema = z.object({
-  id: z.string().uuid().optional(),
-  section_number: z.number().int().min(1).default(1),
-  sort_order: z.number().int().min(0).default(0),
-  title_ar: z.string().max(400).default(""),
-  title_en: z.string().max(400).default(""),
-  content_html: z.string().default(""),
-  direction: z.enum(["rtl", "ltr", "auto"]).default("auto"),
-  status: z.enum(["draft", "published", "unpublished"]).default("published"),
-});
-
-const ChapterInputSchema = z.object({
-  chapter_number: z.number().int().min(1).optional(),
-  sort_order: z.number().int().min(0).optional(),
-  title_ar: z.string().max(400).default(""),
-  title_en: z.string().max(400).default(""),
-  description_ar: z.string().max(2000).nullable().optional(),
-  description_en: z.string().max(2000).nullable().optional(),
-  cover_url: z.string().max(1500).nullable().optional(),
-  content_html: z.string().default(""),
-  direction: z.enum(["rtl", "ltr", "auto"]).default("auto"),
-  status: z.enum(["draft", "published", "unpublished"]).default("draft"),
-  sections: z.array(SectionInputSchema).optional(),
-});
-
-async function ensureEditionRow(supabase: ReturnType<typeof getSupabaseAdmin>, bookId: string) {
-  const { data: ed } = await supabase.from("ebook_editions").select("*").eq("book_id", bookId).maybeSingle();
-  if (ed) return ed;
-
-  const { data: book } = await supabase.from("books").select("*").eq("id", bookId).single();
-  const { data: created } = await supabase
-    .from("ebook_editions")
-    .insert({
-      book_id: bookId,
-      is_enabled: Boolean(book?.ebook_available),
-      price: Number(book?.ebook_price ?? book?.price ?? 0),
-      bundle_price: book?.bundle_price ?? null,
-      status: book?.ebook_status || "draft",
-      language: book?.language || "ar",
-      default_direction: book?.language === "en" ? "ltr" : "rtl",
-    })
-    .select()
-    .single();
-  return created;
-}
-
 /**
- * POST /api/admin/ebooks/:bookId/chapters
+ * PUT /api/admin/ebooks/:bookId/document
+ * Saves the single continuous manuscript document for the ebook.
  */
-router.post("/:bookId/chapters", async (req: Request, res: Response) => {
+const DocumentSaveSchema = z.object({
+  content_html: z.string(),
+  direction: z.enum(["rtl", "ltr", "auto"]).default("auto"),
+  status: z.enum(["draft", "published", "unpublished"]).optional(),
+  cover_url: z.string().max(1500).nullable().optional(),
+});
+
+router.put("/:bookId/document", async (req: Request, res: Response) => {
   try {
     const bookId = String(req.params.bookId || "");
     if (!isValidUuid(bookId)) {
       return res.status(400).json({ error: "Invalid book ID" });
     }
 
-    const parsed = ChapterInputSchema.safeParse(req.body);
+    const parsed = DocumentSaveSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ error: "Invalid chapter payload", details: parsed.error.flatten() });
+      return res.status(400).json({ error: "Invalid ebook document payload", details: parsed.error.flatten() });
     }
 
     const supabase = getSupabaseAdmin();
-    const edition = await ensureEditionRow(supabase, bookId);
-
-    const { data: existingChaps } = await supabase
-      .from("ebook_chapters")
-      .select("id, sort_order, chapter_number")
-      .eq("book_id", bookId);
-
-    const nextNum = parsed.data.chapter_number ?? (existingChaps?.length || 0) + 1;
-    const nextSort = parsed.data.sort_order ?? (existingChaps?.length || 0);
-
-    const cleanHtml = sanitizeChapterHTML(parsed.data.content_html || "");
-    const sections = parsed.data.sections || [];
-    const totalWordCount =
-      countWords(cleanHtml) +
-      sections.reduce((acc, s) => acc + countWords(s.content_html || ""), 0);
-
-    const { data: chapter, error: cErr } = await supabase
-      .from("ebook_chapters")
-      .insert({
-        book_id: bookId,
-        edition_id: edition?.id || null,
-        chapter_number: nextNum,
-        sort_order: nextSort,
-        title_ar: parsed.data.title_ar,
-        title_en: parsed.data.title_en,
-        description_ar: parsed.data.description_ar ?? null,
-        description_en: parsed.data.description_en ?? null,
-        cover_url: parsed.data.cover_url ?? null,
-        content_html: cleanHtml,
-        content_text: stripHtmlToText(cleanHtml),
-        direction: parsed.data.direction || detectTextDirection(cleanHtml || parsed.data.title_ar || parsed.data.title_en),
-        word_count: totalWordCount,
-        status: parsed.data.status,
-      })
-      .select()
-      .single();
-
-    if (cErr) throw cErr;
-
-    let savedSections: any[] = [];
-    if (sections.length > 0) {
-      const secRows = sections.map((s, idx) => ({
-        chapter_id: chapter.id,
-        book_id: bookId,
-        section_number: s.section_number ?? idx + 1,
-        sort_order: s.sort_order ?? idx,
-        title_ar: s.title_ar,
-        title_en: s.title_en,
-        content_html: sanitizeChapterHTML(s.content_html || ""),
-        direction: s.direction || "auto",
-        status: s.status || "published",
-      }));
-      const { data: insSecs } = await supabase.from("ebook_sections").insert(secRows).select();
-      savedSections = insSecs || [];
+    const { data: book } = await supabase.from("books").select("*").eq("id", bookId).maybeSingle();
+    if (!book) {
+      return res.status(404).json({ error: "Book not found" });
     }
 
-    await recalculateEditionMetrics(supabase, bookId);
-    return res.status(201).json({ chapter: { ...chapter, sections: savedSections } });
-  } catch (err: any) {
-    logger.error({ error: err?.message }, "Create chapter failed");
-    return res.status(500).json({ error: err?.message || "Failed to create chapter" });
-  }
-});
-
-/**
- * PUT /api/admin/ebooks/:bookId/chapters/reorder
- */
-const ReorderSchema = z.object({
-  chapterIds: z.array(z.string().uuid()).min(1),
-});
-
-router.put("/:bookId/chapters/reorder", async (req: Request, res: Response) => {
-  try {
-    const bookId = String(req.params.bookId || "");
-    if (!isValidUuid(bookId)) return res.status(400).json({ error: "Invalid book ID" });
-
-    const parsed = ReorderSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: "Invalid reorder payload" });
-
-    const supabase = getSupabaseAdmin();
-    await Promise.all(
-      parsed.data.chapterIds.map((chId, index) =>
-        supabase
-          .from("ebook_chapters")
-          .update({ sort_order: index, chapter_number: index + 1 })
-          .eq("id", chId)
-          .eq("book_id", bookId)
-      )
-    );
-
-    return res.json({ ok: true });
-  } catch (err: any) {
-    logger.error({ error: err?.message }, "Chapter reorder failed");
-    return res.status(500).json({ error: "Failed to reorder chapters" });
-  }
-});
-
-/**
- * POST /api/admin/ebooks/:bookId/chapters/bulk-import
- * Imports multiple chapters cleanly from parsed manuscript splits.
- */
-const BulkImportSchema = z.object({
-  replaceExisting: z.boolean().default(false),
-  status: z.enum(["draft", "published", "unpublished"]).default("draft"),
-  chapters: z
-    .array(
-      z.object({
-        title_ar: z.string().max(400).default(""),
-        title_en: z.string().max(400).default(""),
-        content_html: z.string(),
-        direction: z.enum(["rtl", "ltr", "auto"]).default("auto"),
-      })
-    )
-    .min(1)
-    .max(500),
-});
-
-router.post("/:bookId/chapters/bulk-import", async (req: Request, res: Response) => {
-  try {
-    const bookId = String(req.params.bookId || "");
-    if (!isValidUuid(bookId)) return res.status(400).json({ error: "Invalid book ID" });
-
-    const parsed = BulkImportSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ error: "Invalid bulk import payload", details: parsed.error.flatten() });
-    }
-
-    const supabase = getSupabaseAdmin();
-    const edition = await ensureEditionRow(supabase, bookId);
-
-    if (parsed.data.replaceExisting) {
-      await supabase.from("ebook_chapters").delete().eq("book_id", bookId);
-    }
-
-    const { data: currentChaps } = await supabase
-      .from("ebook_chapters")
-      .select("id")
-      .eq("book_id", bookId);
-
-    const startIdx = parsed.data.replaceExisting ? 0 : currentChaps?.length || 0;
-
-    const rows = parsed.data.chapters.map((ch, idx) => {
-      const cleanHtml = sanitizeChapterHTML(ch.content_html);
-      return {
-        book_id: bookId,
-        edition_id: edition?.id || null,
-        chapter_number: startIdx + idx + 1,
-        sort_order: startIdx + idx,
-        title_ar: ch.title_ar,
-        title_en: ch.title_en,
-        content_html: cleanHtml,
-        content_text: stripHtmlToText(cleanHtml),
-        direction: ch.direction,
-        word_count: countWords(cleanHtml),
-        status: parsed.data.status,
-      };
-    });
-
-    const { data: inserted, error: insErr } = await supabase
-      .from("ebook_chapters")
-      .insert(rows)
-      .select();
-
-    if (insErr) throw insErr;
-    await recalculateEditionMetrics(supabase, bookId);
-
-    return res.status(201).json({ chapters: inserted || [], count: inserted?.length || 0 });
-  } catch (err: any) {
-    logger.error({ error: err?.message }, "Bulk import chapters failed");
-    return res.status(500).json({ error: err?.message || "Bulk import failed" });
-  }
-});
-
-/**
- * PUT /api/admin/ebooks/:bookId/chapters/:chapterId
- */
-router.put("/:bookId/chapters/:chapterId", async (req: Request, res: Response) => {
-  try {
-    const bookId = String(req.params.bookId || "");
-    const chapterId = String(req.params.chapterId || "");
-    if (!isValidUuid(bookId) || !isValidUuid(chapterId)) {
-      return res.status(400).json({ error: "Invalid ID" });
-    }
-
-    const parsed = ChapterInputSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ error: "Invalid chapter payload", details: parsed.error.flatten() });
-    }
-
-    const supabase = getSupabaseAdmin();
-    const cleanHtml = sanitizeChapterHTML(parsed.data.content_html || "");
-    const sections = parsed.data.sections;
-
-    const totalWordCount =
-      countWords(cleanHtml) +
-      (sections ? sections.reduce((acc, s) => acc + countWords(s.content_html || ""), 0) : 0);
-
-    const updatePayload: Record<string, any> = {
-      title_ar: parsed.data.title_ar,
-      title_en: parsed.data.title_en,
-      description_ar: parsed.data.description_ar ?? null,
-      description_en: parsed.data.description_en ?? null,
-      cover_url: parsed.data.cover_url ?? null,
-      content_html: cleanHtml,
-      content_text: stripHtmlToText(cleanHtml),
-      direction: parsed.data.direction,
-      word_count: totalWordCount,
-      status: parsed.data.status,
-    };
-    if (parsed.data.chapter_number !== undefined) updatePayload.chapter_number = parsed.data.chapter_number;
-    if (parsed.data.sort_order !== undefined) updatePayload.sort_order = parsed.data.sort_order;
-
-    const { data: chapter, error: updErr } = await supabase
-      .from("ebook_chapters")
-      .update(updatePayload)
-      .eq("id", chapterId)
-      .eq("book_id", bookId)
-      .select()
-      .single();
-
-    if (updErr) throw updErr;
-
-    let savedSections: any[] = [];
-    if (sections !== undefined) {
-      await supabase.from("ebook_sections").delete().eq("chapter_id", chapterId).eq("book_id", bookId);
-      if (sections.length > 0) {
-        const secRows = sections.map((s, idx) => ({
-          chapter_id: chapterId,
+    // Ensure edition row exists
+    let { data: edition } = await supabase.from("ebook_editions").select("*").eq("book_id", bookId).maybeSingle();
+    if (!edition) {
+      const { data: createdEd } = await supabase
+        .from("ebook_editions")
+        .insert({
           book_id: bookId,
-          section_number: s.section_number ?? idx + 1,
-          sort_order: s.sort_order ?? idx,
-          title_ar: s.title_ar,
-          title_en: s.title_en,
-          content_html: sanitizeChapterHTML(s.content_html || ""),
-          direction: s.direction || "auto",
-          status: s.status || "published",
-        }));
-        const { data: insSecs, error: secErr } = await supabase.from("ebook_sections").insert(secRows).select();
-        if (secErr) throw secErr;
-        savedSections = insSecs || [];
-      }
+          is_enabled: Boolean(book.ebook_available),
+          price: Number(book.ebook_price ?? book.price ?? 0),
+          bundle_price: book.bundle_price ?? null,
+          status: parsed.data.status || book.ebook_status || "draft",
+          language: book.language || "ar",
+          default_direction: parsed.data.direction === "auto" ? (book.language === "en" ? "ltr" : "rtl") : parsed.data.direction,
+        })
+        .select()
+        .single();
+      edition = createdEd;
     }
 
-    await recalculateEditionMetrics(supabase, bookId);
-    return res.json({ chapter: { ...chapter, sections: savedSections } });
-  } catch (err: any) {
-    logger.error({ error: err?.message }, "Update chapter failed");
-    return res.status(500).json({ error: err?.message || "Failed to update chapter" });
-  }
-});
-
-/**
- * POST /api/admin/ebooks/:bookId/chapters/:chapterId/duplicate
- */
-router.post("/:bookId/chapters/:chapterId/duplicate", async (req: Request, res: Response) => {
-  try {
-    const bookId = String(req.params.bookId || "");
-    const chapterId = String(req.params.chapterId || "");
-    if (!isValidUuid(bookId) || !isValidUuid(chapterId)) {
-      return res.status(400).json({ error: "Invalid ID" });
-    }
-
-    const supabase = getSupabaseAdmin();
-    const { data: source } = await supabase
-      .from("ebook_chapters")
-      .select("*")
-      .eq("id", chapterId)
+    const { data: existingDoc } = await supabase
+      .from("ebook_documents")
+      .select("id, content_version, status")
       .eq("book_id", bookId)
-      .single();
+      .maybeSingle();
 
-    if (!source) return res.status(404).json({ error: "Chapter not found" });
+    const cleanHtml = sanitizeEbookHTML(parsed.data.content_html || "");
+    const plainText = stripHtmlToText(cleanHtml);
+    const wordCount = countWords(cleanHtml);
+    const embeddedImages = extractEmbeddedImageUrls(cleanHtml);
+    const nextStatus = parsed.data.status || existingDoc?.status || edition?.status || book.ebook_status || "draft";
+    const resolvedDir = parsed.data.direction === "auto" ? detectTextDirection(cleanHtml) : parsed.data.direction;
+    const nextVersion = Number(existingDoc?.content_version || 0) + 1;
 
-    const { data: allChaps } = await supabase
-      .from("ebook_chapters")
-      .select("id")
-      .eq("book_id", bookId);
-
-    const { data: sections } = await supabase
-      .from("ebook_sections")
-      .select("*")
-      .eq("chapter_id", chapterId)
-      .order("sort_order", { ascending: true });
-
-    const nextNum = (allChaps?.length || 0) + 1;
-    const { data: cloned, error: cloneErr } = await supabase
-      .from("ebook_chapters")
-      .insert({
-        book_id: bookId,
-        edition_id: source.edition_id,
-        chapter_number: nextNum,
-        sort_order: nextNum - 1,
-        title_ar: source.title_ar ? `${source.title_ar} (نسخة)` : "",
-        title_en: source.title_en ? `${source.title_en} (Copy)` : "",
-        description_ar: source.description_ar,
-        description_en: source.description_en,
-        cover_url: source.cover_url,
-        content_html: source.content_html,
-        content_text: source.content_text,
-        direction: source.direction,
-        word_count: source.word_count,
-        status: "draft",
-      })
+    const { data: savedDoc, error: docErr } = await supabase
+      .from("ebook_documents")
+      .upsert(
+        {
+          book_id: bookId,
+          edition_id: edition?.id || null,
+          content_html: cleanHtml,
+          content_text: plainText,
+          content_format: "html",
+          content_version: nextVersion,
+          direction: parsed.data.direction || resolvedDir,
+          word_count: wordCount,
+          status: nextStatus,
+          cover_url: parsed.data.cover_url !== undefined ? parsed.data.cover_url : book.cover_url || null,
+          embedded_images: embeddedImages,
+        },
+        { onConflict: "book_id" }
+      )
       .select()
       .single();
 
-    if (cloneErr) throw cloneErr;
+    if (docErr) throw docErr;
 
-    let clonedSections: any[] = [];
-    if (sections && sections.length > 0) {
-      const secRows = sections.map((s: any) => ({
-        chapter_id: cloned.id,
-        book_id: bookId,
-        section_number: s.section_number,
-        sort_order: s.sort_order,
-        title_ar: s.title_ar,
-        title_en: s.title_en,
-        content_html: s.content_html,
-        direction: s.direction,
-        status: s.status,
-      }));
-      const { data: insSecs } = await supabase.from("ebook_sections").insert(secRows).select();
-      clonedSections = insSecs || [];
-    }
-
-    await recalculateEditionMetrics(supabase, bookId);
-    return res.status(201).json({ chapter: { ...cloned, sections: clonedSections } });
-  } catch (err: any) {
-    logger.error({ error: err?.message }, "Duplicate chapter failed");
-    return res.status(500).json({ error: "Failed to duplicate chapter" });
-  }
-});
-
-/**
- * DELETE /api/admin/ebooks/:bookId/chapters/:chapterId
- */
-router.delete("/:bookId/chapters/:chapterId", async (req: Request, res: Response) => {
-  try {
-    const bookId = String(req.params.bookId || "");
-    const chapterId = String(req.params.chapterId || "");
-    if (!isValidUuid(bookId) || !isValidUuid(chapterId)) {
-      return res.status(400).json({ error: "Invalid ID" });
-    }
-
-    const supabase = getSupabaseAdmin();
-    const { error: delErr } = await supabase
-      .from("ebook_chapters")
-      .delete()
-      .eq("id", chapterId)
-      .eq("book_id", bookId);
-
-    if (delErr) throw delErr;
-
-    // Resequence remaining chapters cleanly
-    const { data: remaining } = await supabase
-      .from("ebook_chapters")
-      .select("id")
-      .eq("book_id", bookId)
-      .order("sort_order", { ascending: true })
-      .order("chapter_number", { ascending: true });
-
-    await Promise.all(
-      (remaining || []).map((ch: any, idx: number) =>
+    if (parsed.data.status) {
+      await Promise.all([
+        supabase.from("books").update({ ebook_status: parsed.data.status }).eq("id", bookId),
         supabase
-          .from("ebook_chapters")
-          .update({ sort_order: idx, chapter_number: idx + 1 })
-          .eq("id", ch.id)
-      )
-    );
+          .from("ebook_editions")
+          .update({
+            status: parsed.data.status,
+            published_at: parsed.data.status === "published" ? new Date().toISOString() : undefined,
+          })
+          .eq("book_id", bookId),
+      ]);
+    }
 
-    await recalculateEditionMetrics(supabase, bookId);
-    return res.json({ ok: true });
+    const metrics = await recalculateEditionMetrics(supabase, bookId);
+    return res.json({
+      document: savedDoc,
+      metrics,
+    });
   } catch (err: any) {
-    logger.error({ error: err?.message }, "Delete chapter failed");
-    return res.status(500).json({ error: "Failed to delete chapter" });
+    logger.error({ error: err?.message }, "Save ebook document failed");
+    return res.status(500).json({ error: err?.message || "Failed to save ebook content" });
   }
 });
 

@@ -1,24 +1,21 @@
 /**
  * Server-side HTML sanitizer & text utilities for protected ebook content.
- * Strips dangerous tags/attributes while preserving safe editorial markup.
+ * Strips dangerous tags/attributes while preserving safe editorial markup and images.
  */
 
 const ALLOWED_IMG_SRC = /^(https?:\/\/|\/uploads\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/i;
 
-export function sanitizeChapterHTML(rawHtml: string): string {
+export function sanitizeEbookHTML(rawHtml: string): string {
   if (!rawHtml || typeof rawHtml !== "string") return "";
 
   let html = rawHtml
-    // Remove script, style, iframe, object, embed, link, meta, base, form tags and contents where applicable
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
     .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
     .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, "")
     .replace(/<\/?(?:iframe|object|embed|applet|base|link|meta|form|input|button|textarea|select|svg|math)\b[^>]*>/gi, "")
-    // Remove inline event handlers (onclick, onerror, onload, etc.)
     .replace(/\s+on[a-z]+\s*=\s*"[^"]*"/gi, "")
     .replace(/\s+on[a-z]+\s*=\s*'[^']*'/gi, "")
     .replace(/\s+on[a-z]+\s*=\s*[^\s>]+/gi, "")
-    // Strip javascript:, vbscript:, data:text/html URIs
     .replace(/(href|src)\s*=\s*"([^"]*)"/gi, (_m, attr, val) => {
       const clean = val.trim();
       if (attr.toLowerCase() === "src") {
@@ -40,7 +37,7 @@ export function sanitizeChapterHTML(rawHtml: string): string {
       return 'href="#"';
     });
 
-  // Restrict inline style attributes strictly to safe editorial properties (text-align, direction)
+  // Restrict inline styles strictly to safe editorial formatting properties
   html = html.replace(/\s+style\s*=\s*"([^"]*)"/gi, (_m, styleStr) => {
     const safeDecls: string[] = [];
     for (const part of styleStr.split(";")) {
@@ -59,6 +56,20 @@ export function sanitizeChapterHTML(rawHtml: string): string {
   });
 
   return html.trim();
+}
+
+export function extractEmbeddedImageUrls(html: string): string[] {
+  if (!html) return [];
+  const urls = new Set<string>();
+  const regex = /<img[^>]+src=["']([^"']+)["']/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(html)) !== null) {
+    const src = match[1]?.trim();
+    if (src && ALLOWED_IMG_SRC.test(src) && !src.startsWith("data:")) {
+      urls.add(src);
+    }
+  }
+  return Array.from(urls);
 }
 
 export function stripHtmlToText(html: string): string {

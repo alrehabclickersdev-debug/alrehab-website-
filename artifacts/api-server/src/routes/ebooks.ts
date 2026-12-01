@@ -3,13 +3,13 @@ import { z } from "zod";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin";
 import { requireAuth, noCacheProtectedHeaders } from "../middleware/auth";
 import { readerContentLimiter, standardLimiter } from "../middleware/rateLimiter";
-import { checkEbookAccess } from "../lib/ebookAccess";
-import { isValidUuid, sanitizeChapterHTML, detectTextDirection } from "../lib/htmlSanitizer";
+import { checkEbookAccess, resolveOrBackfillDocument } from "../lib/ebookAccess";
+import { isValidUuid, sanitizeEbookHTML, detectTextDirection } from "../lib/htmlSanitizer";
 import { logger } from "../lib/logger";
 
 const router = Router();
 
-// All customer ebook endpoints require authentication and non-cacheable headers
+// All customer ebook endpoints require authentication and strict non-cacheable headers
 router.use(requireAuth);
 router.use(noCacheProtectedHeaders);
 
@@ -192,12 +192,12 @@ router.put("/preferences", standardLimiter, async (req: Request, res: Response) 
 });
 
 /**
- * GET /api/ebooks/:bookId/manifest
- * Returns non-content book metadata + TOC chapter list + reading progress + watermark identity.
- * Strictly requires active ownership (or verified admin with ?preview=1).
- * Never exposes chapter content_html or content_text.
+ * GET /api/ebooks/:bookId/document
+ * Protected single-document delivery endpoint for the custom paginated reader.
+ * Strictly verifies authentication, active non-revoked ownership (or verified admin preview),
+ * book & document publication status, sanitizes HTML, and sends no-store headers.
  */
-router.get("/:bookId/manifest", readerContentLimiter, async (req: Request, res: Response) => {
+router.get("/:bookId/document", readerContentLimiter, async (req: Request, res: Response) => {
   try {
     const bookId = String(req.params.bookId || "");
     if (!isValidUuid(bookId)) {
@@ -213,19 +213,8 @@ router.get("/:bookId/manifest", readerContentLimiter, async (req: Request, res: 
       return res.status(403).json({ error: "You do not have access to read this ebook" });
     }
 
-    let chapQuery = supabase
-      .from("ebook_chapters")
-      .select("id, chapter_number, sort_order, title_ar, title_en, description_ar, description_en, cover_url, direction, word_count, status")
-      .eq("book_id", bookId)
-      .order("sort_order", { ascending: true })
-      .order("chapter_number", { ascending: true });
-
-    if (!access.isPreview) {
-      chapQuery = chapQuery.eq("status", "published");
-    }
-
-    const [chapRes, progRes, prefRes, secRes] = await Promise.all([
-      chapQuery,
+    const [doc, progRes, prefRes] = await Promise.all([
+      resolveOrBackfillDocument(supabase, bookId, access.book, access.edition, access.isPreview),
       supabase
         .from("reading_progress")
         .select("*")
@@ -237,157 +226,87 @@ router.get("/:bookId/manifest", readerContentLimiter, async (req: Request, res: 
         .select("*")
         .eq("user_id", authUser.id)
         .maybeSingle(),
-      supabase
-        .from("ebook_sections")
-        .select("id, chapter_id, section_number, sort_order, title_ar, title_en, status")
-        .eq("book_id", bookId)
-        .order("sort_order", { ascending: true }),
     ]);
 
-    if (chapRes.error) throw chapRes.error;
-
-    const sectionsByChapter: Record<string, any[]> = {};
-    for (const sec of secRes.data || []) {
-      if (!access.isPreview && sec.status !== "published") continue;
-      if (!sectionsByChapter[sec.chapter_id]) sectionsByChapter[sec.chapter_id] = [];
-      sectionsByChapter[sec.chapter_id].push(sec);
+    if (!doc) {
+      return res.json({
+        book: access.book,
+        edition: access.edition,
+        isPreview: access.isPreview,
+        document: {
+          id: null,
+          book_id: bookId,
+          content_html: "",
+          content_format: "html",
+          content_version: 1,
+          direction: access.book?.language === "en" ? "ltr" : "rtl",
+          word_count: 0,
+          estimated_read_minutes: 0,
+          status: access.book?.ebook_status || "draft",
+          cover_url: access.book?.cover_url || null,
+          updated_at: null,
+        },
+        progress: progRes.data || null,
+        preferences: prefRes.data || null,
+        watermark: buildWatermarkInfo(authUser, access.book),
+      });
     }
 
-    const chapters = (chapRes.data || []).map((ch: any) => ({
-      id: ch.id,
-      chapter_number: ch.chapter_number,
-      sort_order: ch.sort_order,
-      title_ar: ch.title_ar,
-      title_en: ch.title_en,
-      description_ar: ch.description_ar,
-      description_en: ch.description_en,
-      cover_url: ch.cover_url,
-      direction: ch.direction,
-      word_count: ch.word_count,
-      status: ch.status,
-      sections: sectionsByChapter[ch.id] || [],
-    }));
+    // Do not serve unpublished document content to non-preview customers
+    if (!access.isPreview && doc.status && doc.status !== "published") {
+      return res.status(403).json({ error: "This ebook is not currently published" });
+    }
+
+    const sanitizedHtml = sanitizeEbookHTML(doc.content_html || "");
+    const resolvedDirection =
+      !doc.direction || doc.direction === "auto"
+        ? detectTextDirection(sanitizedHtml || access.book?.title_ar || access.book?.title_en || "")
+        : doc.direction;
+
+    const wordCount = Number(doc.word_count || 0);
+    const estimatedReadMinutes = wordCount > 0 ? Math.max(1, Math.ceil(wordCount / 180)) : 0;
 
     return res.json({
       book: access.book,
       edition: access.edition,
       isPreview: access.isPreview,
-      chapters,
+      document: {
+        id: doc.id,
+        book_id: bookId,
+        content_html: sanitizedHtml,
+        content_format: doc.content_format || "html",
+        content_version: doc.content_version || 1,
+        direction: resolvedDirection,
+        word_count: wordCount,
+        estimated_read_minutes: estimatedReadMinutes,
+        status: doc.status || "published",
+        cover_url: doc.cover_url || access.book?.cover_url || null,
+        updated_at: doc.updated_at || null,
+      },
       progress: progRes.data || null,
       preferences: prefRes.data || null,
       watermark: buildWatermarkInfo(authUser, access.book),
     });
   } catch (err: any) {
-    logger.error({ error: err?.message }, "Failed to load ebook manifest");
-    return res.status(500).json({ error: "Failed to load ebook" });
-  }
-});
-
-/**
- * GET /api/ebooks/:bookId/chapters/:chapterId
- * Protected single-chapter delivery endpoint.
- * Verifies authentication, active non-revoked ownership, book & chapter published status,
- * and chapter-belongs-to-book relationship (anti-enumeration).
- */
-router.get("/:bookId/chapters/:chapterId", readerContentLimiter, async (req: Request, res: Response) => {
-  try {
-    const bookId = String(req.params.bookId || "");
-    const chapterId = String(req.params.chapterId || "");
-    if (!isValidUuid(bookId) || !isValidUuid(chapterId)) {
-      return res.status(404).json({ error: "Chapter not found" });
-    }
-
-    const authUser = req.authUser!;
-    const wantPreview = req.query.preview === "1" || req.query.preview === "true";
-    const supabase = getSupabaseAdmin();
-
-    const access = await checkEbookAccess(supabase, bookId, authUser, wantPreview);
-    if (!access.allowed) {
-      return res.status(403).json({ error: "Unauthorized access to ebook content" });
-    }
-
-    const { data: chapter, error: chapErr } = await supabase
-      .from("ebook_chapters")
-      .select("*")
-      .eq("id", chapterId)
-      .eq("book_id", bookId)
-      .maybeSingle();
-
-    if (chapErr || !chapter) {
-      // Uniform error avoids chapter enumeration across books
-      return res.status(404).json({ error: "Chapter not available" });
-    }
-
-    if (!access.isPreview && chapter.status !== "published") {
-      return res.status(404).json({ error: "Chapter not available" });
-    }
-
-    let secQuery = supabase
-      .from("ebook_sections")
-      .select("*")
-      .eq("chapter_id", chapterId)
-      .eq("book_id", bookId)
-      .order("sort_order", { ascending: true })
-      .order("section_number", { ascending: true });
-
-    if (!access.isPreview) {
-      secQuery = secQuery.eq("status", "published");
-    }
-
-    const { data: sections } = await secQuery;
-
-    const sanitizedSections = (sections || []).map((s: any) => ({
-      id: s.id,
-      section_number: s.section_number,
-      title_ar: s.title_ar,
-      title_en: s.title_en,
-      direction: s.direction === "auto" ? detectTextDirection(s.content_html || s.title_ar || s.title_en) : s.direction,
-      content_html: sanitizeChapterHTML(s.content_html || ""),
-    }));
-
-    const sanitizedHtml = sanitizeChapterHTML(chapter.content_html || "");
-    const resolvedDirection =
-      chapter.direction === "auto"
-        ? detectTextDirection(sanitizedHtml || chapter.title_ar || chapter.title_en)
-        : chapter.direction;
-
-    return res.json({
-      chapter: {
-        id: chapter.id,
-        book_id: chapter.book_id,
-        chapter_number: chapter.chapter_number,
-        sort_order: chapter.sort_order,
-        title_ar: chapter.title_ar,
-        title_en: chapter.title_en,
-        description_ar: chapter.description_ar,
-        description_en: chapter.description_en,
-        cover_url: chapter.cover_url,
-        direction: resolvedDirection,
-        word_count: chapter.word_count,
-        status: chapter.status,
-        content_html: sanitizedHtml,
-        sections: sanitizedSections,
-      },
-      watermark: buildWatermarkInfo(authUser, access.book),
-    });
-  } catch (err: any) {
-    logger.error({ error: err?.message }, "Failed to fetch protected chapter");
-    return res.status(500).json({ error: "Failed to load chapter" });
+    logger.error({ error: err?.message }, "Failed to load protected ebook document");
+    return res.status(500).json({ error: "Failed to load ebook content" });
   }
 });
 
 /**
  * POST /api/ebooks/:bookId/progress
- * Saves reading position, bookmarks, and session heartbeat duration.
+ * Saves content-based reading position (char_offset & block_index) + progress %
+ * + session duration heartbeat so position survives font/screen pagination reflows.
  */
 const ProgressSchema = z.object({
-  chapterId: z.string().uuid().optional().nullable(),
-  chapterNumber: z.number().int().min(1).max(10000).default(1),
+  blockIndex: z.number().int().min(0).max(500000).default(0),
+  charOffset: z.number().int().min(0).max(50000000).default(0),
+  totalBlocks: z.number().int().min(0).max(500000).default(0),
+  contentVersion: z.number().int().min(1).max(100000).default(1),
   pageIndex: z.number().int().min(0).max(100000).default(0),
-  totalPagesInChapter: z.number().int().min(1).max(100000).default(1),
+  totalPages: z.number().int().min(1).max(100000).default(1),
   scrollRatio: z.number().min(0).max(1).default(0),
   progressPercent: z.number().min(0).max(100).default(0),
-  bookmarkedChapters: z.array(z.string().uuid()).max(500).optional(),
   sessionId: z.string().uuid().optional().nullable(),
   durationDeltaSeconds: z.number().int().min(0).max(300).default(0),
   startNewSession: z.boolean().optional(),
@@ -408,10 +327,8 @@ router.post("/:bookId/progress", readerContentLimiter, async (req: Request, res:
     const authUser = req.authUser!;
     const supabase = getSupabaseAdmin();
 
-    // Only allow persisting progress for active owners (admins in preview don't pollute customer stats unless they own it)
     const access = await checkEbookAccess(supabase, bookId, authUser, false);
     if (!access.allowed) {
-      // Allow admins previewing to silently no-op
       if (authUser.role === "admin") {
         return res.json({ saved: false, previewMode: true });
       }
@@ -419,20 +336,6 @@ router.post("/:bookId/progress", readerContentLimiter, async (req: Request, res:
     }
 
     const data = parsed.data;
-
-    // Verify chapterId belongs to this bookId if provided
-    if (data.chapterId) {
-      const { data: ch } = await supabase
-        .from("ebook_chapters")
-        .select("id")
-        .eq("id", data.chapterId)
-        .eq("book_id", bookId)
-        .maybeSingle();
-      if (!ch) {
-        return res.status(400).json({ error: "Chapter does not belong to this book" });
-      }
-    }
-
     const { data: existingProg } = await supabase
       .from("reading_progress")
       .select("*")
@@ -450,7 +353,6 @@ router.post("/:bookId/progress", readerContentLimiter, async (req: Request, res:
         .insert({
           user_id: authUser.id,
           book_id: bookId,
-          chapter_id: data.chapterId || null,
           started_at: nowIso,
           last_heartbeat_at: nowIso,
           duration_seconds: data.durationDeltaSeconds,
@@ -473,7 +375,6 @@ router.post("/:bookId/progress", readerContentLimiter, async (req: Request, res:
         await supabase
           .from("reading_sessions")
           .update({
-            chapter_id: data.chapterId || null,
             last_heartbeat_at: nowIso,
             ended_at: nowIso,
             duration_seconds: Number(existingSess.duration_seconds || 0) + data.durationDeltaSeconds,
@@ -495,16 +396,14 @@ router.post("/:bookId/progress", readerContentLimiter, async (req: Request, res:
         {
           user_id: authUser.id,
           book_id: bookId,
-          chapter_id: data.chapterId || existingProg?.chapter_id || null,
-          chapter_number: data.chapterNumber,
+          block_index: data.blockIndex,
+          char_offset: data.charOffset,
+          total_blocks: data.totalBlocks,
+          content_version: data.contentVersion,
           page_index: data.pageIndex,
-          total_pages_in_chapter: data.totalPagesInChapter,
+          total_pages_in_chapter: data.totalPages,
           scroll_ratio: data.scrollRatio,
           progress_percent: roundedProgress,
-          bookmarked_chapters:
-            data.bookmarkedChapters !== undefined
-              ? data.bookmarkedChapters
-              : existingProg?.bookmarked_chapters || [],
           total_sessions: Number(existingProg?.total_sessions || 0) + sessionsIncrement,
           total_duration_seconds:
             Number(existingProg?.total_duration_seconds || 0) + data.durationDeltaSeconds,

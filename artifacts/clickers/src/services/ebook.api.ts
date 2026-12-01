@@ -58,36 +58,18 @@ export interface ReaderPreferencesData {
   margin_size: ReaderMargin;
 }
 
-export interface EbookSectionItem {
-  id?: string;
-  section_number: number;
-  sort_order: number;
-  title_ar: string;
-  title_en: string;
-  content_html: string;
-  direction: 'rtl' | 'ltr' | 'auto';
-  status: 'draft' | 'published' | 'unpublished';
-}
-
-export interface EbookChapterMeta {
-  id: string;
-  chapter_number: number;
-  sort_order: number;
-  title_ar: string;
-  title_en: string;
-  description_ar: string | null;
-  description_en: string | null;
-  cover_url: string | null;
-  direction: 'rtl' | 'ltr' | 'auto';
-  word_count: number;
-  status: 'draft' | 'published' | 'unpublished';
-  sections?: Omit<EbookSectionItem, 'content_html'>[];
-}
-
-export interface EbookChapterContent extends EbookChapterMeta {
+export interface EbookDocumentData {
+  id: string | null;
   book_id: string;
   content_html: string;
-  sections: EbookSectionItem[];
+  content_format: string;
+  content_version: number;
+  direction: 'rtl' | 'ltr' | 'auto';
+  word_count: number;
+  estimated_read_minutes: number;
+  status: 'draft' | 'published' | 'unpublished';
+  cover_url: string | null;
+  updated_at: string | null;
 }
 
 export interface WatermarkData {
@@ -125,12 +107,12 @@ export interface LibraryBookItem {
     is_enabled: boolean;
   } | null;
   progress: {
-    chapter_id: string | null;
-    chapter_number: number;
+    block_index: number;
+    char_offset: number;
+    total_blocks: number;
     page_index: number;
     total_pages_in_chapter: number;
     progress_percent: number;
-    bookmarked_chapters: string[] | null;
     total_sessions: number;
     total_duration_seconds: number;
     last_read_at: string;
@@ -139,36 +121,31 @@ export interface LibraryBookItem {
 }
 
 export const ebookApi = {
-  // Customer library & reader
+  // Customer library & protected single-document reader
   getMyLibrary: () => apiRequest<{ items: LibraryBookItem[] }>('/ebooks/library'),
 
-  getManifest: (bookId: string, preview = false) =>
+  getDocument: (bookId: string, preview = false) =>
     apiRequest<{
       book: any;
       edition: any;
       isPreview: boolean;
-      chapters: EbookChapterMeta[];
+      document: EbookDocumentData;
       progress: any;
       preferences: ReaderPreferencesData | null;
       watermark: WatermarkData;
-    }>(`/ebooks/${bookId}/manifest${preview ? '?preview=1' : ''}`),
-
-  getChapter: (bookId: string, chapterId: string, preview = false) =>
-    apiRequest<{
-      chapter: EbookChapterContent;
-      watermark: WatermarkData;
-    }>(`/ebooks/${bookId}/chapters/${chapterId}${preview ? '?preview=1' : ''}`),
+    }>(`/ebooks/${bookId}/document${preview ? '?preview=1' : ''}`),
 
   saveProgress: (
     bookId: string,
     payload: {
-      chapterId?: string | null;
-      chapterNumber: number;
+      blockIndex: number;
+      charOffset: number;
+      totalBlocks: number;
+      contentVersion?: number;
       pageIndex: number;
-      totalPagesInChapter: number;
+      totalPages: number;
       scrollRatio?: number;
       progressPercent: number;
-      bookmarkedChapters?: string[];
       sessionId?: string | null;
       durationDeltaSeconds?: number;
       startNewSession?: boolean;
@@ -210,9 +187,9 @@ export const ebookApi = {
       }
     ),
 
-  // Admin ebook management
+  // Admin single-document ebook management
   getAdminEbook: (bookId: string) =>
-    apiRequest<{ book: any; edition: any; chapters: any[] }>(`/admin/ebooks/${bookId}`),
+    apiRequest<{ book: any; edition: any; document: EbookDocumentData }>(`/admin/ebooks/${bookId}`),
 
   updateAdminEbookSettings: (
     bookId: string,
@@ -232,46 +209,22 @@ export const ebookApi = {
       body: JSON.stringify(payload),
     }),
 
-  createChapter: (bookId: string, payload: any) =>
-    apiRequest<{ chapter: any }>(`/admin/ebooks/${bookId}/chapters`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  updateChapter: (bookId: string, chapterId: string, payload: any) =>
-    apiRequest<{ chapter: any }>(`/admin/ebooks/${bookId}/chapters/${chapterId}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
-
-  duplicateChapter: (bookId: string, chapterId: string) =>
-    apiRequest<{ chapter: any }>(`/admin/ebooks/${bookId}/chapters/${chapterId}/duplicate`, {
-      method: 'POST',
-    }),
-
-  deleteChapter: (bookId: string, chapterId: string) =>
-    apiRequest<{ ok: boolean }>(`/admin/ebooks/${bookId}/chapters/${chapterId}`, {
-      method: 'DELETE',
-    }),
-
-  reorderChapters: (bookId: string, chapterIds: string[]) =>
-    apiRequest<{ ok: boolean }>(`/admin/ebooks/${bookId}/chapters/reorder`, {
-      method: 'PUT',
-      body: JSON.stringify({ chapterIds }),
-    }),
-
-  bulkImportChapters: (
+  saveAdminDocument: (
     bookId: string,
     payload: {
-      replaceExisting: boolean;
-      status: 'draft' | 'published' | 'unpublished';
-      chapters: { title_ar: string; title_en: string; content_html: string; direction: 'rtl' | 'ltr' | 'auto' }[];
+      content_html: string;
+      direction: 'rtl' | 'ltr' | 'auto';
+      status?: 'draft' | 'published' | 'unpublished';
+      cover_url?: string | null;
     }
   ) =>
-    apiRequest<{ chapters: any[]; count: number }>(`/admin/ebooks/${bookId}/chapters/bulk-import`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    apiRequest<{ document: EbookDocumentData; metrics: { totalWords: number; estimatedReadMinutes: number } }>(
+      `/admin/ebooks/${bookId}/document`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    ),
 
   getBookAccessList: (bookId: string) =>
     apiRequest<{ records: any[] }>(`/admin/ebooks/${bookId}/access`),
