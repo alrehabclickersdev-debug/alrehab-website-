@@ -144,6 +144,26 @@ function PublicLayout() {
   );
 }
 
+function AppRoutes() {
+  const [location] = useLocation();
+
+  if (location.startsWith("/reader/")) {
+    return (
+      <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#FDF8F0]"><div className="w-8 h-8 rounded-full border-4 border-[#8B0025] border-t-transparent animate-spin" /></div>}>
+        <Switch>
+          <Route path="/reader/:id" component={ReaderPage} />
+        </Switch>
+      </Suspense>
+    );
+  }
+
+  if (location === "/admin" || location.startsWith("/admin/")) {
+    return <AdminRoutes />;
+  }
+
+  return <PublicLayout />;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -154,23 +174,7 @@ function App() {
               <HealthProvider>
                 <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
                   <ScrollToTop />
-                  <Switch>
-                    {/* Distraction-free Protected Ebook Reader */}
-                    <Route path="/reader/:id">
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#FDF8F0]"><div className="w-8 h-8 rounded-full border-4 border-[#8B0025] border-t-transparent animate-spin" /></div>}>
-                        <ReaderPage />
-                      </Suspense>
-                    </Route>
-                    {/* Admin panel — standalone layout */}
-                    <Route path="/admin/:rest*">
-                      <AdminRoutes />
-                    </Route>
-                    <Route path="/admin">
-                      <AdminRoutes />
-                    </Route>
-                    {/* Public site */}
-                    <Route component={PublicLayout} />
-                  </Switch>
+                  <AppRoutes />
                 </WouterRouter>
                 <Toaster />
               </HealthProvider>
