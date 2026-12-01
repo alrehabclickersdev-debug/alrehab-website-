@@ -40,9 +40,9 @@ const paymentLimiter = rateLimit({
 });
 app.use("/api/paymob", paymentLimiter);
 
-// ── PERFORMANCE: Limit request body size (prevents memory exhaustion attacks)
-app.use(express.json({ limit: "100kb" }));
-app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+// ── PERFORMANCE: Limit request body size (5mb supports full manuscript bulk imports while preventing abuse)
+app.use(express.json({ limit: "5mb" }));
+app.use(express.urlencoded({ extended: true, limit: "5mb" }));
 
 // ── CORS: Allow only your actual domain in production
 app.use(cors({
@@ -71,6 +71,7 @@ app.use(
   }),
 );
 
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -80,17 +81,20 @@ const __dirname = path.dirname(__filename);
 app.use("/api/upload", uploadRouter);
 app.use("/api", router);
 
-// ── PRODUCTION: Serve static frontend files
-// On Hostinger, we serve the built React files from the 'client' directory
-const clientPath = path.resolve(__dirname, "../artifacts/clickers/dist");
-app.use(express.static(clientPath));
-
-// ── PRODUCTION: Catch-all route for React SPA
-// This ensures that refreshing the page on /books or /profile works correctly
-app.get(/.*/, (req, res) => {
-  if (!req.path.startsWith("/api")) {
-    res.sendFile(path.join(clientPath, "index.html"));
-  }
+// Return JSON 404 for unknown /api routes instead of falling through to SPA HTML
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "API endpoint not found" });
 });
+
+// ── PRODUCTION: Serve static frontend files when running full Node server (Hostinger/self-hosted)
+const clientPath = path.resolve(__dirname, "../artifacts/clickers/dist");
+if (fs.existsSync(clientPath)) {
+  app.use(express.static(clientPath));
+  app.get(/.*/, (req, res) => {
+    if (!req.path.startsWith("/api")) {
+      res.sendFile(path.join(clientPath, "index.html"));
+    }
+  });
+}
 
 export default app;

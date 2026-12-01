@@ -5,6 +5,7 @@
   "framework": "vite",
   "outputDirectory": "artifacts/clickers/dist",
   "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

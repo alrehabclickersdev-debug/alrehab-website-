@@ -7,9 +7,11 @@
     "dev": "pnpm run build && pnpm run start",
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ../../dist-server/index.mjs",
+    "test": "esbuild tests/ebook-security.test.ts --bundle --platform=node --format=esm --packages=external --alias:@workspace/api-zod=../../lib/api-zod/src/index.ts --alias:@workspace/db=../../lib/db/src/index.ts --outfile=tests/.tmp/ebook-security.test.mjs && node --test tests/.tmp/ebook-security.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
     "compression": "^1.8.1",
@@ -21,7 +23,8 @@
     "express-rate-limit": "^8.4.0",
     "helmet": "^8.1.0",
     "pino": "^9",
-    "pino-http": "^10"
+    "pino-http": "^10",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/compression": "^1.8.1",

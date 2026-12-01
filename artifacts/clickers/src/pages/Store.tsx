@@ -50,7 +50,15 @@ export function Store() {
     }
 
     if (selectedFormat !== 'all') {
-      result = result.filter((b) => b.format === selectedFormat || b.format === 'both');
+      if (selectedFormat === 'digital') {
+        result = result.filter(
+          (b: any) => (b.ebook_available && b.ebook_status === 'published') || b.format === 'digital' || b.format === 'both'
+        );
+      } else {
+        result = result.filter(
+          (b: any) => (b.physical_available ?? (b.format === 'physical' || b.format === 'both'))
+        );
+      }
     }
 
     switch (sortBy) {
@@ -73,18 +81,18 @@ export function Store() {
   }, [books, search, searchResults, selectedGenre, selectedFormat, sortBy]);
 
   return (
-    <div className="min-h-screen pt-28 pb-32 bg-[#F5F0E3] font-arabic">
+    <div className="min-h-screen pt-28 pb-32 bg-[#FDF8F0] font-arabic">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-12">
-          <span className="text-xs font-bold text-[#B49A63] tracking-widest uppercase block mb-2">
+          <span className="text-xs font-bold text-[#E8D5A3] tracking-widest uppercase block mb-2">
             {isRTL ? 'مكتبة دار الرحاب' : 'The Library of Dar Al-Rehab'}
           </span>
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-[#23432E] tracking-tight mb-4">
+          <h1 className="text-3xl sm:text-5xl font-extrabold text-[#8B0025] tracking-tight mb-4">
             {isRTL ? 'إصدارات دار الرحاب' : 'Publications & Titles'}
           </h1>
-          <p className="text-base text-[#777363] leading-relaxed">
+          <p className="text-base text-[#8B5A65] leading-relaxed">
             {isRTL
               ? 'تصفح باقة مختارة من أمهات الكتب والروايات والدراسات الفكرية المطبوعة بعناية استثنائية.'
               : 'Browse our curated collection of literature, history, and thought, bound with exquisite craftsmanship.'}
@@ -96,7 +104,7 @@ export function Store() {
           
           {/* Search Input */}
           <div className="relative flex-1 w-full group">
-            <div className={`absolute inset-y-0 ${isRTL ? 'right-4' : 'left-4'} flex items-center pointer-events-none text-[#777363] group-focus-within:text-[#B49A63] transition-colors`}>
+            <div className={`absolute inset-y-0 ${isRTL ? 'right-4' : 'left-4'} flex items-center pointer-events-none text-[#8B5A65] group-focus-within:text-[#E8D5A3] transition-colors`}>
               <Search size={18} />
             </div>
             <input 
@@ -104,7 +112,7 @@ export function Store() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={isRTL ? 'ابحث عن عنوان كتاب أو مؤلف...' : 'Search titles or authors...'}
-              className={`w-full py-4 ${isRTL ? 'pr-12 pl-4 text-right' : 'pl-12 pr-4 text-left'} bg-[#FFFDF7] border border-[#D6C6A8] rounded-full text-[#263A2C] font-semibold placeholder-[#777363]/60 focus:outline-none focus:border-[#B49A63] focus:ring-2 focus:ring-[#B49A63]/20 shadow-sm transition-all`}
+              className={`w-full py-4 ${isRTL ? 'pr-12 pl-4 text-right' : 'pl-12 pr-4 text-left'} bg-[#FFFAF4] border border-[#E8C9C9] rounded-full text-[#3D0010] font-semibold placeholder-[#8B5A65]/60 focus:outline-none focus:border-[#E8D5A3] focus:ring-2 focus:ring-[#E8D5A3]/20 shadow-sm transition-all`}
             />
           </div>
 
@@ -114,12 +122,12 @@ export function Store() {
               onClick={() => setShowFilters(!showFilters)}
               className={`flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-6 py-4 rounded-full border transition-all font-bold text-xs shadow-sm ${
                 showFilters 
-                  ? 'bg-[#23432E] text-[#FFFDF7] border-[#23432E]' 
-                  : 'bg-[#FFFDF7] border-[#D6C6A8] text-[#263A2C] hover:border-[#B49A63]'
+                  ? 'bg-[#8B0025] text-[#FFFAF4] border-[#8B0025]' 
+                  : 'bg-[#FFFAF4] border-[#E8C9C9] text-[#3D0010] hover:border-[#E8D5A3]'
               }`}
               whileTap={{ scale: 0.96 }}
             >
-              <SlidersHorizontal size={16} className={showFilters ? 'text-[#B49A63]' : 'text-[#777363]'} />
+              <SlidersHorizontal size={16} className={showFilters ? 'text-[#E8D5A3]' : 'text-[#8B5A65]'} />
               <span>{isRTL ? 'تصفية النتائج' : 'Filters'}</span>
             </motion.button>
 
@@ -128,7 +136,7 @@ export function Store() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="w-full appearance-none bg-[#FFFDF7] border border-[#D6C6A8] rounded-full px-5 py-4 font-bold text-xs text-[#263A2C] focus:outline-none focus:border-[#B49A63] cursor-pointer shadow-sm hover:border-[#B49A63] transition-colors"
+                className="w-full appearance-none bg-[#FFFAF4] border border-[#E8C9C9] rounded-full px-5 py-4 font-bold text-xs text-[#3D0010] focus:outline-none focus:border-[#E8D5A3] cursor-pointer shadow-sm hover:border-[#E8D5A3] transition-colors"
               >
                 <option value="popular">{isRTL ? 'الأكثر طلباً' : 'Most Popular'}</option>
                 <option value="newest">{isRTL ? 'الأحدث إصداراً' : 'Newest'}</option>
@@ -146,11 +154,11 @@ export function Store() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="mb-10 p-6 sm:p-8 bg-[#FFFDF7] rounded-3xl border border-[#D6C6A8] shadow-lg overflow-hidden"
+              className="mb-10 p-6 sm:p-8 bg-[#FFFAF4] rounded-3xl border border-[#E8C9C9] shadow-lg overflow-hidden"
             >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div>
-                  <h4 className="text-xs font-bold text-[#B49A63] uppercase tracking-wider mb-4">
+                  <h4 className="text-xs font-bold text-[#E8D5A3] uppercase tracking-wider mb-4">
                     {isRTL ? 'تصنيف النشر' : 'Genre Categories'}
                   </h4>
                   <div className="flex flex-wrap gap-2">
@@ -160,8 +168,8 @@ export function Store() {
                         onClick={() => setSelectedGenre(g)}
                         className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
                           selectedGenre === g 
-                            ? 'bg-[#23432E] text-[#FFFDF7] shadow-sm' 
-                            : 'bg-[#EDE5D4] text-[#777363] hover:text-[#23432E] hover:border-[#B49A63]'
+                            ? 'bg-[#8B0025] text-[#FFFAF4] shadow-sm' 
+                            : 'bg-[#F9EDE8] text-[#8B5A65] hover:text-[#8B0025] hover:border-[#E8D5A3]'
                         }`}
                       >
                         {genreLabels[g]}
@@ -171,7 +179,7 @@ export function Store() {
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-bold text-[#B49A63] uppercase tracking-wider mb-4">
+                  <h4 className="text-xs font-bold text-[#E8D5A3] uppercase tracking-wider mb-4">
                     {isRTL ? 'صيغة الكتاب' : 'Book Format'}
                   </h4>
                   <div className="flex gap-2">
@@ -181,8 +189,8 @@ export function Store() {
                         onClick={() => setSelectedFormat(f)}
                         className={`flex-1 px-4 py-2.5 rounded-full text-xs font-bold transition-all ${
                           selectedFormat === f 
-                            ? 'bg-[#23432E] text-[#FFFDF7] shadow-sm' 
-                            : 'bg-[#EDE5D4] text-[#777363] hover:text-[#23432E]'
+                            ? 'bg-[#8B0025] text-[#FFFAF4] shadow-sm' 
+                            : 'bg-[#F9EDE8] text-[#8B5A65] hover:text-[#8B0025]'
                         }`}
                       >
                         {f === 'all' 
@@ -200,15 +208,15 @@ export function Store() {
         </AnimatePresence>
 
         {/* Results Counter & Reset */}
-        <div className="flex items-center justify-between mb-8 text-xs font-bold text-[#777363]">
+        <div className="flex items-center justify-between mb-8 text-xs font-bold text-[#8B5A65]">
           <p>
-            {isRTL ? 'يعرض' : 'Showing'} <span className="text-[#23432E] font-black">{filteredBooks.length}</span> {isRTL ? 'كتاباً' : 'titles'}
+            {isRTL ? 'يعرض' : 'Showing'} <span className="text-[#8B0025] font-black">{filteredBooks.length}</span> {isRTL ? 'كتاباً' : 'titles'}
           </p>
 
           {(selectedGenre !== 'all' || selectedFormat !== 'all' || search) && (
             <button 
               onClick={() => { setSearch(''); setSelectedGenre('all'); setSelectedFormat('all'); }}
-              className="text-[#B49A63] hover:text-[#23432E] transition-colors flex items-center gap-1"
+              className="text-[#E8D5A3] hover:text-[#8B0025] transition-colors flex items-center gap-1"
             >
               <RotateCcw size={12} />
               <span>{isRTL ? 'إعادة تعيين التصفية' : 'Reset Filters'}</span>
@@ -228,7 +236,7 @@ export function Store() {
             >
               {isLoading ? (
                 Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} className="aspect-[2/3] bg-[#EDE5D4] rounded-3xl animate-pulse" />
+                  <div key={i} className="aspect-[2/3] bg-[#F9EDE8] rounded-3xl animate-pulse" />
                 ))
               ) : (
                 filteredBooks.map((book, i) => (
@@ -237,19 +245,19 @@ export function Store() {
               )}
             </motion.div>
           ) : (
-            <div className="py-28 text-center bg-[#FFFDF7] rounded-3xl border border-[#D6C6A8] p-8 max-w-xl mx-auto shadow-sm">
-              <div className="w-16 h-16 rounded-full bg-[#EDE5D4] flex items-center justify-center mx-auto mb-4 text-[#B49A63]">
+            <div className="py-28 text-center bg-[#FFFAF4] rounded-3xl border border-[#E8C9C9] p-8 max-w-xl mx-auto shadow-sm">
+              <div className="w-16 h-16 rounded-full bg-[#F9EDE8] flex items-center justify-center mx-auto mb-4 text-[#E8D5A3]">
                 <BookOpen size={28} />
               </div>
-              <h3 className="text-xl font-bold text-[#23432E] mb-2">
+              <h3 className="text-xl font-bold text-[#8B0025] mb-2">
                 {isRTL ? 'لم نعثر على كتب مطابقة' : 'No titles found'}
               </h3>
-              <p className="text-sm text-[#777363] mb-6">
+              <p className="text-sm text-[#8B5A65] mb-6">
                 {isRTL ? 'جرب البحث بكلمات أخرى أو اختر تصنيفاً آخر.' : 'Try adjusting your search terms or genre filter.'}
               </p>
               <button 
                 onClick={() => { setSearch(''); setSelectedGenre('all'); setSelectedFormat('all'); }}
-                className="px-6 py-2.5 bg-[#23432E] text-[#FFFDF7] font-bold text-xs rounded-full hover:bg-[#193A28] transition-all"
+                className="px-6 py-2.5 bg-[#8B0025] text-[#FFFAF4] font-bold text-xs rounded-full hover:bg-[#6B0020] transition-all"
               >
                 {isRTL ? 'عرض جميع الإصدارات' : 'Show All Titles'}
               </button>

@@ -25,6 +25,7 @@ const AuthorDetail = lazy(() => import("@/pages/AuthorsPage").then(m => ({ defau
 const OffersPage = lazy(() => import("@/pages/OffersPage").then(m => ({ default: m.OffersPage })));
 const MediaPage = lazy(() => import("@/pages/MediaPage").then(m => ({ default: m.MediaPage })));
 const ReaderPage = lazy(() => import("@/pages/ReaderPage").then(m => ({ default: m.ReaderPage })));
+const MyLibraryPage = lazy(() => import("@/pages/MyLibraryPage").then(m => ({ default: m.MyLibraryPage })));
 const Blog = lazy(() => import("@/pages/Blog")); // Default export
 const BlogPostDetail = lazy(() => import("@/pages/BlogPostDetail").then(m => ({ default: m.BlogPostDetail })));
 const AuthPage = lazy(() => import("@/pages/AuthPage").then(m => ({ default: m.AuthPage })));
@@ -36,6 +37,7 @@ const NotFound = lazy(() => import("@/pages/not-found")); // Default export
 // Lazy Loaded Admin Pages
 const AdminDashboard = lazy(() => import("@/pages/admin/AdminDashboard").then(m => ({ default: m.AdminDashboard })));
 const AdminBooks = lazy(() => import("@/pages/admin/AdminBooks").then(m => ({ default: m.AdminBooks })));
+const AdminEbookEditor = lazy(() => import("@/pages/admin/AdminEbookEditor").then(m => ({ default: m.AdminEbookEditor })));
 const AdminAuthors = lazy(() => import("@/pages/admin/AdminAuthors").then(m => ({ default: m.AdminAuthors })));
 const AdminBlog = lazy(() => import("@/pages/admin/AdminBlog").then(m => ({ default: m.AdminBlog })));
 const AdminOrders = lazy(() => import("@/pages/admin/AdminOrders").then(m => ({ default: m.AdminOrders })));
@@ -88,6 +90,7 @@ function AdminRoutes() {
         <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-transparent"><div className="w-8 h-8 rounded-full border-4 border-accent border-r-transparent animate-spin" /></div>}>
           <Switch>
             <Route path="/admin" component={AdminDashboard} />
+            <Route path="/admin/books/:id/ebook" component={AdminEbookEditor} />
             <Route path="/admin/books" component={AdminBooks} />
             <Route path="/admin/authors" component={AdminAuthors} />
             <Route path="/admin/blog" component={AdminBlog} />
@@ -126,7 +129,7 @@ function PublicLayout() {
               <Route path="/media" component={MediaPage} />
               <Route path="/blog/:id" component={BlogPostDetail} />
               <Route path="/blog" component={Blog} />
-              <Route path="/reader/:id" component={ReaderPage} />
+              <Route path="/my-library" component={MyLibraryPage} />
               <Route path="/auth" component={AuthPage} />
               <Route path="/checkout" component={CheckoutPage} />
               <Route path="/my-orders" component={MyOrdersPage} />
@@ -152,6 +155,12 @@ function App() {
                 <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
                   <ScrollToTop />
                   <Switch>
+                    {/* Distraction-free Protected Ebook Reader */}
+                    <Route path="/reader/:id">
+                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#FDF8F0]"><div className="w-8 h-8 rounded-full border-4 border-[#8B0025] border-t-transparent animate-spin" /></div>}>
+                        <ReaderPage />
+                      </Suspense>
+                    </Route>
                     {/* Admin panel — standalone layout */}
                     <Route path="/admin/:rest*">
                       <AdminRoutes />

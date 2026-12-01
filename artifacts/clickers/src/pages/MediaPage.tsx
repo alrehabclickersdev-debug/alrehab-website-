@@ -35,7 +35,7 @@ export function MediaPage() {
   };
 
   return (
-    <div className="min-h-screen pt-32 pb-24 overflow-hidden" style={{ background: '#F5F0E3' }}>
+    <div className="min-h-screen pt-32 pb-24 overflow-hidden" style={{ background: '#FDF8F0' }}>
       <div className="max-w-7xl mx-auto px-6">
         {/* Editorial Header */}
         <div className="text-center mb-16 relative">
@@ -44,15 +44,15 @@ export function MediaPage() {
             animate={{ opacity: 1, y: 0 }}
             className="inline-flex items-center gap-3 mb-4"
           >
-            <div className="h-px w-8" style={{ background: '#B49A63' }} />
-            <span className="font-bold uppercase tracking-[0.3em] text-xs font-arabic" style={{ color: '#B49A63' }}>
+            <div className="h-px w-8" style={{ background: '#E8D5A3' }} />
+            <span className="font-bold uppercase tracking-[0.3em] text-xs font-arabic" style={{ color: '#E8D5A3' }}>
               أرشيف دار الرحاب
             </span>
-            <div className="h-px w-8" style={{ background: '#B49A63' }} />
+            <div className="h-px w-8" style={{ background: '#E8D5A3' }} />
           </motion.div>
           <motion.h1
             className="text-4xl md:text-6xl font-black font-arabic mb-4"
-            style={{ color: '#23432E' }}
+            style={{ color: '#8B0025' }}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
           >
@@ -60,7 +60,7 @@ export function MediaPage() {
           </motion.h1>
           <motion.p
             className="text-base md:text-lg font-arabic max-w-2xl mx-auto leading-relaxed"
-            style={{ color: '#777363' }}
+            style={{ color: '#8B5A65' }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.2 }}
@@ -80,12 +80,12 @@ export function MediaPage() {
                 onClick={() => setFilter(key as any)}
                 className="flex items-center gap-2 px-6 py-3 rounded-full font-bold text-sm font-arabic transition-all shadow-sm"
                 style={{
-                  background: isActive ? '#23432E' : '#FFFDF7',
-                  color: isActive ? '#FFFDF7' : '#777363',
-                  border: `1px solid ${isActive ? '#23432E' : '#D6C6A8'}`
+                  background: isActive ? '#8B0025' : '#FFFAF4',
+                  color: isActive ? '#FFFAF4' : '#8B5A65',
+                  border: `1px solid ${isActive ? '#8B0025' : '#E8C9C9'}`
                 }}
               >
-                <Icon size={16} style={{ color: isActive ? '#B49A63' : 'inherit' }} />
+                <Icon size={16} style={{ color: isActive ? '#E8D5A3' : 'inherit' }} />
                 <span>{cfg.label}</span>
               </button>
             );
@@ -97,7 +97,7 @@ export function MediaPage() {
           {isLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="aspect-video rounded-3xl animate-pulse" style={{ background: '#FFFDF7', border: '1px solid #D6C6A8' }} />
+                <div key={i} className="aspect-video rounded-3xl animate-pulse" style={{ background: '#FFFAF4', border: '1px solid #E8C9C9' }} />
               ))}
             </div>
           ) : (
@@ -121,13 +121,13 @@ export function MediaPage() {
                     <div
                       className="rounded-3xl overflow-hidden transition-all duration-300 hover:-translate-y-1.5"
                       style={{
-                        background: '#FFFDF7',
-                        border: '1px solid #D6C6A8',
+                        background: '#FFFAF4',
+                        border: '1px solid #E8C9C9',
                         boxShadow: '0 8px 30px rgba(35,67,46,0.05)'
                       }}
                     >
                       {/* Thumbnail Container */}
-                      <div className="relative aspect-video overflow-hidden" style={{ background: '#193A28' }}>
+                      <div className="relative aspect-video overflow-hidden" style={{ background: '#6B0020' }}>
                         {playingId === m.id ? (
                           <iframe
                             src={`https://www.youtube.com/embed/${ytId}?autoplay=1`}
@@ -150,7 +150,7 @@ export function MediaPage() {
                               <button
                                 onClick={() => setPlayingId(m.id)}
                                 className="w-14 h-14 rounded-full flex items-center justify-center shadow-xl transition-transform duration-300 group-hover:scale-110"
-                                style={{ background: '#23432E', color: '#B49A63', border: '1px solid #B49A63' }}
+                                style={{ background: '#8B0025', color: '#E8D5A3', border: '1px solid #E8D5A3' }}
                               >
                                 <Play fill="currentColor" size={22} className="ml-0.5" />
                               </button>
@@ -159,7 +159,7 @@ export function MediaPage() {
                             {m.duration && (
                               <div
                                 className="absolute bottom-3 left-3 text-xs font-bold px-2.5 py-1 rounded-md flex items-center gap-1"
-                                style={{ background: 'rgba(25,58,40,0.85)', color: '#FFFDF7' }}
+                                style={{ background: 'rgba(25,58,40,0.85)', color: '#FFFAF4' }}
                               >
                                 <Clock size={12} />
                                 {m.duration}
@@ -168,9 +168,9 @@ export function MediaPage() {
                             {/* Type Badge */}
                             <div
                               className="absolute top-3 right-3 px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm text-xs font-bold font-arabic"
-                              style={{ background: '#EDE5D4', color: '#23432E', border: '1px solid #D6C6A8' }}
+                              style={{ background: '#F9EDE8', color: '#8B0025', border: '1px solid #E8C9C9' }}
                             >
-                              <TypeIcon size={12} style={{ color: '#B49A63' }} />
+                              <TypeIcon size={12} style={{ color: '#E8D5A3' }} />
                               <span>{cfg.label}</span>
                             </div>
                           </>
@@ -179,20 +179,20 @@ export function MediaPage() {
 
                       {/* Info */}
                       <div className="p-6">
-                        <h3 className="font-bold text-lg line-clamp-1 mb-2 font-arabic" style={{ color: '#23432E' }} dir="rtl">
+                        <h3 className="font-bold text-lg line-clamp-1 mb-2 font-arabic" style={{ color: '#8B0025' }} dir="rtl">
                           {m.title_ar}
                         </h3>
-                        <p className="text-xs font-arabic line-clamp-2 leading-relaxed h-9" style={{ color: '#777363' }} dir="rtl">
+                        <p className="text-xs font-arabic line-clamp-2 leading-relaxed h-9" style={{ color: '#8B5A65' }} dir="rtl">
                           {m.description_ar}
                         </p>
 
-                        <div className="mt-4 pt-4 border-t flex items-center justify-between" style={{ borderColor: '#EDE5D4' }}>
+                        <div className="mt-4 pt-4 border-t flex items-center justify-between" style={{ borderColor: '#F9EDE8' }}>
                           <button
                             onClick={() => setPlayingId(m.id)}
                             className="text-xs font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 font-arabic"
-                            style={{ color: '#23432E' }}
+                            style={{ color: '#8B0025' }}
                           >
-                            <Play size={12} fill="currentColor" style={{ color: '#B49A63' }} />
+                            <Play size={12} fill="currentColor" style={{ color: '#E8D5A3' }} />
                             <span>{m.type === 'music' ? 'استماع للمقطع' : 'مشاهدة الآن'}</span>
                           </button>
                           <a
@@ -200,7 +200,7 @@ export function MediaPage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="transition-colors hover:opacity-70"
-                            style={{ color: '#B49A63' }}
+                            style={{ color: '#E8D5A3' }}
                           >
                             <ExternalLink size={15} />
                           </a>
@@ -220,8 +220,8 @@ export function MediaPage() {
             animate={{ opacity: 1 }}
             className="flex flex-col items-center justify-center py-24 text-center"
           >
-            <Video size={48} strokeWidth={1.5} className="mb-4" style={{ color: '#B49A63' }} />
-            <p className="font-bold font-arabic text-base" style={{ color: '#777363' }}>
+            <Video size={48} strokeWidth={1.5} className="mb-4" style={{ color: '#E8D5A3' }} />
+            <p className="font-bold font-arabic text-base" style={{ color: '#8B5A65' }}>
               لا توجد وسائط مسجلة حالياً ضمن هذا التصنيف
             </p>
           </motion.div>

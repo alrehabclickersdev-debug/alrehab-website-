@@ -143,7 +143,11 @@ export function AdminOrders() {
                               value={order.status}
                               onChange={(e) => {
                                 e.stopPropagation();
-                                updateStatus.mutate({ id: order.id as string, status: e.target.value });
+                                updateStatus.mutate({
+                                  id: order.id as string,
+                                  status: e.target.value,
+                                  providerRef: (order as any).transaction_id || undefined,
+                                });
                               }}
                               onClick={(e) => e.stopPropagation()}
                               className="text-xs font-bold text-primary border border-border rounded-xl px-2 py-1.5 bg-card/70 backdrop-blur-xl border-card-border/50 shadow-2xl focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer font-arabic"
@@ -274,7 +278,14 @@ export function AdminOrders() {
                                         <div className="flex items-start justify-between">
                                           <div>
                                             <p className="text-primary font-black text-sm mb-1 font-arabic">{item.books?.title_ar || item.books?.title_en}</p>
-                                            <p className="text-primary/40 text-xs font-bold uppercase tracking-wider">{item.books?.title_en}</p>
+                                            <div className="flex items-center gap-2">
+                                              <p className="text-primary/40 text-xs font-bold uppercase tracking-wider">{item.books?.title_en}</p>
+                                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black font-arabic ${
+                                                item.format === 'ebook' ? 'bg-violet-500/20 text-violet-300' : item.format === 'both' ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-500/20 text-slate-300'
+                                              }`}>
+                                                {item.format === 'ebook' ? 'كتاب إلكتروني' : item.format === 'both' ? 'ورقي + إلكتروني' : 'كتاب ورقي'}
+                                              </span>
+                                            </div>
                                           </div>
                                           <div className="text-left">
                                             <p className="text-primary font-black text-sm">{(item.quantity * item.unit_price).toFixed(2)} <span className="text-xs opacity-40 font-arabic">ج.م</span></p>

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Pencil, Trash2, Search, Eye, EyeOff, Star } from 'lucide-react';
+import { Link } from 'wouter';
+import { Plus, Pencil, Trash2, Search, Star, BookOpen, Tablet } from 'lucide-react';
 import { AdminLayout, AdminPageHeader } from '@/components/admin/AdminLayout';
 import { useBooks, useDeleteBook, useUpsertBook, useAuthors, useUpsertAuthor, useWorlds } from '@/services/supabase.hooks';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { supabase } from '@/lib/supabase';
+import { ebookApi } from '@/services/ebook.api';
 import { ImageUpload } from '@/components/ImageUpload';
 import { UploadResult } from '@/services/upload';
 
@@ -21,6 +22,7 @@ function BookFormModal({ book, onClose }: { book?: Record<string, unknown> | nul
     title_ar: '', title_en: '', author_id: '', world_id: '', cover_url: '',
     image_public_id: '', image_storage_type: 'local',
     description_ar: '', description_en: '', price: 0, original_price: '',
+    physical_available: true, ebook_available: false, ebook_price: '', bundle_price: '', ebook_status: 'draft',
     genre: 'Fantasy', genre_ar: 'الخيال', format: 'both', language: 'ar',
     pages: 0, published_date: '', is_featured: false, is_new: false,
     status: 'published', tags: [], trailer_url: '',
@@ -66,8 +68,40 @@ function BookFormModal({ book, onClose }: { book?: Record<string, unknown> | nul
     } else {
       payload.pages = Number(payload.pages);
     }
-    
-    await upsert.mutateAsync(payload);
+
+    const physAvail = Boolean(payload.physical_available ?? true);
+    const ebookAvail = Boolean(payload.ebook_available ?? false);
+    const ebookPriceVal = payload.ebook_price !== '' && payload.ebook_price !== null && payload.ebook_price !== undefined
+      ? Number(payload.ebook_price)
+      : Number(payload.price || 0);
+    const bundlePriceVal = payload.bundle_price !== '' && payload.bundle_price !== null && payload.bundle_price !== undefined
+      ? Number(payload.bundle_price)
+      : null;
+
+    payload.physical_available = physAvail;
+    payload.ebook_available = ebookAvail;
+    payload.ebook_price = ebookAvail ? ebookPriceVal : null;
+    payload.bundle_price = bundlePriceVal;
+    payload.ebook_status = (payload.ebook_status as string) || 'draft';
+    payload.format = physAvail && ebookAvail ? 'both' : ebookAvail ? 'digital' : 'physical';
+
+    const saved = await upsert.mutateAsync(payload) as any;
+
+    if (saved?.id) {
+      try {
+        await ebookApi.updateAdminEbookSettings(saved.id, {
+          physical_available: physAvail,
+          price: Number(payload.price || 0),
+          ebook_available: ebookAvail,
+          ebook_price: ebookPriceVal,
+          bundle_price: bundlePriceVal,
+          ebook_status: (payload.ebook_status as any) || 'draft',
+          language: (payload.language as any) || 'ar',
+        });
+      } catch {
+        // Non-blocking if backend not running during initial book metadata save
+      }
+    }
     onClose();
   };
 
@@ -193,13 +227,86 @@ function BookFormModal({ book, onClose }: { book?: Record<string, unknown> | nul
             </div>
           </div>
 
-          <div className="md:col-span-2">
-            <label className="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-2">شكل وتنسيق الإصدار</label>
-            <select value={(form.format as string)} onChange={(e) => set('format', e.target.value)} className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-all text-sm font-medium">
-              <option value="both" className="bg-slate-900 text-white">متوفر ورقياً ورقمياً (كلاهما)</option>
-              <option value="digital" className="bg-slate-900 text-white">نسخة رقمية فقط (eBook/PDF)</option>
-              <option value="physical" className="bg-slate-900 text-white">كتاب ورقي مطبوع فقط</option>
-            </select>
+          <div className="md:col-span-2 p-5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-bold uppercase tracking-wider text-amber-400">صيغ البيع والكتاب الإلكتروني (Ebook)</label>
+              {Boolean(book?.id) && (
+                <Link href={`/admin/books/${book?.id}/ebook`}>
+                  <span onClick={onClose} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600/25 border border-violet-500/40 text-violet-300 hover:bg-violet-600/40 text-xs font-bold cursor-pointer">
+                    <Tablet size={13} />
+                    <span>فتح محرر فصول الكتاب الإلكتروني</span>
+                  </span>
+                </Link>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="flex items-center gap-3 p-3 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.physical_available ?? true)}
+                  onChange={(e) => set('physical_available', e.target.checked)}
+                  className="w-4 h-4 accent-amber-500"
+                />
+                <div>
+                  <span className="text-sm font-bold text-white block">إتاحة النسخة الورقية</span>
+                  <span className="text-[11px] text-slate-400">كتاب مطبوع يشحن للعملاء</span>
+                </div>
+              </label>
+
+              <label className="flex items-center gap-3 p-3 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.ebook_available ?? false)}
+                  onChange={(e) => set('ebook_available', e.target.checked)}
+                  className="w-4 h-4 accent-amber-500"
+                />
+                <div>
+                  <span className="text-sm font-bold text-white block">إتاحة الكتاب الإلكتروني (Ebook)</span>
+                  <span className="text-[11px] text-slate-400">قراءة رقمية محمية داخل الموقع</span>
+                </div>
+              </label>
+            </div>
+
+            {Boolean(form.ebook_available) && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-800">
+                <div>
+                  <label className="block text-xs font-bold text-amber-400 mb-1.5">سعر الكتاب الإلكتروني (ج.م) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={(form.ebook_price as string) ?? ''}
+                    onChange={(e) => set('ebook_price', e.target.value)}
+                    placeholder="مثال: 120"
+                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-white text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-amber-400 mb-1.5">سعر الورقي + الإلكتروني معاً (اختياري)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={(form.bundle_price as string) ?? ''}
+                    onChange={(e) => set('bundle_price', e.target.value)}
+                    placeholder="تلقائي = مجموع السعرين"
+                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-white text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-amber-400 mb-1.5">حالة الكتاب الإلكتروني</label>
+                  <select
+                    value={(form.ebook_status as string) || 'draft'}
+                    onChange={(e) => set('ebook_status', e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-white text-xs font-bold"
+                  >
+                    <option value="draft">مسودة (Draft)</option>
+                    <option value="published">منشور (Published)</option>
+                    <option value="unpublished">غير منشور (Unpublished)</option>
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="md:col-span-2">
@@ -338,8 +445,20 @@ export function AdminBooks() {
                   </span>
                 </td>
                 <td className="px-6 py-4">
-                  <span className="font-black text-primary">{book.price}</span>
-                  <span className="text-primary/40 text-xs mr-1">ج.م</span>
+                  <div className="space-y-0.5">
+                    {(book.physical_available ?? true) && (
+                      <div>
+                        <span className="font-black text-primary">{book.price}</span>
+                        <span className="text-primary/40 text-xs mr-1">ج.م (ورقي)</span>
+                      </div>
+                    )}
+                    {book.ebook_available && (
+                      <div>
+                        <span className="font-black text-amber-400">{book.ebook_price ?? book.price}</span>
+                        <span className="text-amber-400/70 text-xs mr-1">ج.م (رقمي)</span>
+                      </div>
+                    )}
+                  </div>
                 </td>
                 <td className="px-6 py-4">
                   <span className={`px-3 py-1 rounded-lg text-xs font-black ${book.status === 'published' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'}`}>
@@ -348,6 +467,15 @@ export function AdminBooks() {
                 </td>
                 <td className="px-6 py-4">
                   <div className="flex items-center gap-2 opacity-80 group-hover:opacity-100 transition-opacity">
+                    <Link href={`/admin/books/${book.id}/ebook`}>
+                      <span
+                        title="إدارة فصول الكتاب الإلكتروني"
+                        className="h-9 px-3 rounded-xl bg-violet-600/20 border border-violet-500/30 flex items-center gap-1.5 text-violet-300 hover:bg-violet-600 hover:text-white transition-all text-xs font-bold cursor-pointer"
+                      >
+                        <BookOpen size={13} />
+                        <span>Ebook</span>
+                      </span>
+                    </Link>
                     <button
                       onClick={() => setEditingBook(book as Record<string, unknown>)}
                       title="تعديل"

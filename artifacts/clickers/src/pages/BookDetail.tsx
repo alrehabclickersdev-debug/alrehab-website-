@@ -4,12 +4,12 @@ import { useState, useEffect, useMemo } from 'react';
 import { 
   Star, ShoppingCart, BookOpen, Play, 
   ArrowLeft, ArrowRight, ShieldCheck, MessageCircle,
-  BarChart3, X, Check
+  X, Check, Tablet, Layers, Lock
 } from 'lucide-react';
 import { BookCard } from '@/components/BookCard';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { useCart } from '@/contexts/CartContext';
-import { useBook, useBooks, useBookRating, useRateBook, useBookReviews } from '@/services/supabase.hooks';
+import { useCart, type CartItemFormat } from '@/contexts/CartContext';
+import { useBook, useBooks, useBookRating, useRateBook, useBookReviews, useBookOwnership } from '@/services/supabase.hooks';
 import { useAuth } from '@/contexts/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { sanitizeHTML } from '@/lib/sanitize';
@@ -37,12 +37,34 @@ export function BookDetail() {
   const { data: recommendedData } = useBooks({ genre: book?.genre });
   const { data: rating } = useBookRating(bookId);
   const { data: reviews, isLoading: reviewsLoading } = useBookReviews(bookId);
+  const { data: ebookOwnership } = useBookOwnership(user?.id, bookId);
   const rateBook = useRateBook();
 
   const [hoverRating, setHoverRating] = useState(0);
   const [isRating, setIsRating] = useState(false);
   const [showTrailer, setShowTrailer] = useState(false);
   const { trackView } = useDiscovery();
+
+  const physicalAvailable = useMemo(() => {
+    if (!book) return true;
+    return book.physical_available ?? (book.format === 'physical' || book.format === 'both');
+  }, [book]);
+
+  const ebookAvailable = useMemo(() => {
+    if (!book) return false;
+    return Boolean(book.ebook_available) && book.ebook_status === 'published';
+  }, [book]);
+
+  const [selectedFormat, setSelectedFormat] = useState<CartItemFormat>('physical');
+
+  useEffect(() => {
+    if (!book) return;
+    if (!physicalAvailable && ebookAvailable) {
+      setSelectedFormat('ebook');
+    } else if (physicalAvailable) {
+      setSelectedFormat('physical');
+    }
+  }, [book, physicalAvailable, ebookAvailable]);
 
   useEffect(() => {
     if (book) trackView(book);
@@ -75,19 +97,19 @@ export function BookDetail() {
 
   if (bookLoading) {
     return (
-      <div className="min-h-screen pt-24 flex items-center justify-center bg-[#F5F0E3]">
-        <div className="w-12 h-12 border-4 border-[#D6C6A8] border-t-[#23432E] rounded-full animate-spin" />
+      <div className="min-h-screen pt-24 flex items-center justify-center bg-[#FDF8F0]">
+        <div className="w-12 h-12 border-4 border-[#E8C9C9] border-t-[#8B0025] rounded-full animate-spin" />
       </div>
     );
   }
 
   if (!book) {
     return (
-      <div className="min-h-screen pt-24 flex items-center justify-center bg-[#F5F0E3] font-arabic">
-        <div className="text-center p-8 bg-[#FFFDF7] rounded-3xl border border-[#D6C6A8]">
-          <h2 className="text-[#23432E] text-xl font-bold mb-4">{isRTL ? 'الكتاب غير موجود' : 'Book Not Found'}</h2>
+      <div className="min-h-screen pt-24 flex items-center justify-center bg-[#FDF8F0] font-arabic">
+        <div className="text-center p-8 bg-[#FFFAF4] rounded-3xl border border-[#E8C9C9]">
+          <h2 className="text-[#8B0025] text-xl font-bold mb-4">{isRTL ? 'الكتاب غير موجود' : 'Book Not Found'}</h2>
           <Link href="/store">
-            <span className="text-[#B49A63] font-bold text-sm cursor-pointer hover:underline">{t.common.backToHome}</span>
+            <span className="text-[#E8D5A3] font-bold text-sm cursor-pointer hover:underline">{t.common.backToHome}</span>
           </Link>
         </div>
       </div>
@@ -128,7 +150,7 @@ export function BookDetail() {
   };
 
   return (
-    <div className="min-h-screen pt-24 bg-[#F5F0E3] pb-32 font-arabic text-[#263A2C]">
+    <div className="min-h-screen pt-24 bg-[#FDF8F0] pb-32 font-arabic text-[#3D0010]">
       
       {/* Video Trailer Modal */}
       <AnimatePresence>
@@ -177,10 +199,10 @@ export function BookDetail() {
         {/* Breadcrumb Navigation */}
         <Link href="/store">
           <motion.button
-            className={`inline-flex items-center gap-2 text-xs font-bold text-[#777363] hover:text-[#23432E] transition-colors mb-10 ${isRTL ? 'flex-row' : ''}`}
+            className={`inline-flex items-center gap-2 text-xs font-bold text-[#8B5A65] hover:text-[#8B0025] transition-colors mb-10 ${isRTL ? 'flex-row' : ''}`}
             whileHover={{ x: isRTL ? 3 : -3 }}
           >
-            {isRTL ? <ArrowRight size={14} className="text-[#B49A63]" /> : <ArrowLeft size={14} className="text-[#B49A63]" />}
+            {isRTL ? <ArrowRight size={14} className="text-[#E8D5A3]" /> : <ArrowLeft size={14} className="text-[#E8D5A3]" />}
             <span>{isRTL ? 'العودة إلى متجر الكتب' : 'Back to Book Catalog'}</span>
           </motion.button>
         </Link>
@@ -197,8 +219,8 @@ export function BookDetail() {
           >
             <div className="relative w-full max-w-sm">
               {/* Pedestal shadow and card */}
-              <div className="relative rounded-[2rem] overflow-hidden bg-[#FFFDF7] p-3 border border-[#D6C6A8] shadow-[0_24px_50px_-15px_rgba(35,67,46,0.18)]">
-                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EDE5D4]">
+              <div className="relative rounded-[2rem] overflow-hidden bg-[#FFFAF4] p-3 border border-[#E8C9C9] shadow-[0_24px_50px_-15px_rgba(35,67,46,0.18)]">
+                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#F9EDE8]">
                   {book.cover_url ? (
                     <img
                       src={book.cover_url}
@@ -206,7 +228,7 @@ export function BookDetail() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-[#EDE5D4] text-[#B49A63]">
+                    <div className="w-full h-full flex items-center justify-center bg-[#F9EDE8] text-[#E8D5A3]">
                       <BookOpen size={48} />
                     </div>
                   )}
@@ -214,17 +236,17 @@ export function BookDetail() {
                   {youtubeId && (
                     <button 
                       onClick={() => setShowTrailer(true)}
-                      className="absolute inset-0 bg-[#23432E]/30 hover:bg-[#23432E]/40 transition-colors flex items-center justify-center group"
+                      className="absolute inset-0 bg-[#8B0025]/30 hover:bg-[#8B0025]/40 transition-colors flex items-center justify-center group"
                     >
-                      <div className="w-16 h-16 rounded-full bg-[#FFFDF7] text-[#23432E] flex items-center justify-center shadow-xl group-hover:scale-110 transition-transform">
-                        <Play size={24} className="ml-0.5 text-[#B49A63]" fill="#B49A63" />
+                      <div className="w-16 h-16 rounded-full bg-[#FFFAF4] text-[#8B0025] flex items-center justify-center shadow-xl group-hover:scale-110 transition-transform">
+                        <Play size={24} className="ml-0.5 text-[#E8D5A3]" fill="#E8D5A3" />
                       </div>
                     </button>
                   )}
                 </div>
 
                 {book.is_new && (
-                  <div className={`absolute top-6 ${isRTL ? 'right-6' : 'left-6'} px-3.5 py-1 rounded-full bg-[#B49A63] text-[#193A28] text-xs font-bold shadow-md`}>
+                  <div className={`absolute top-6 ${isRTL ? 'right-6' : 'left-6'} px-3.5 py-1 rounded-full bg-[#E8D5A3] text-[#6B0020] text-xs font-bold shadow-md`}>
                     {isRTL ? 'إصدار حديث' : 'NEW'}
                   </div>
                 )}
@@ -241,71 +263,249 @@ export function BookDetail() {
           >
             {/* Genre & Discount Badges */}
             <div className={`flex items-center gap-2 mb-4 ${isRTL ? 'justify-start' : ''}`}>
-              <span className="px-3.5 py-1 rounded-full bg-[#EDE5D4] text-[#23432E] text-xs font-bold border border-[#D6C6A8]">
+              <span className="px-3.5 py-1 rounded-full bg-[#F9EDE8] text-[#8B0025] text-xs font-bold border border-[#E8C9C9]">
                 {language === 'ar' ? (book.genre_ar || book.genre) : book.genre}
               </span>
               {discount && (
-                <span className="px-3 py-1 rounded-full bg-[#A33B32] text-[#FFFDF7] text-xs font-bold">
+                <span className="px-3 py-1 rounded-full bg-[#A33B32] text-[#FFFAF4] text-xs font-bold">
                   -{discount}%
                 </span>
               )}
             </div>
 
             {/* Title */}
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#23432E] leading-tight mb-4 tracking-tight">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#8B0025] leading-tight mb-4 tracking-tight">
               {title}
             </h1>
 
             {/* Author */}
             {book.author_id ? (
               <Link href={`/authors/${book.author_id}`}>
-                <p className="text-lg font-bold text-[#B49A63] mb-8 hover:text-[#23432E] transition-colors inline-flex items-center gap-2 cursor-pointer">
-                  <ShieldCheck size={18} />
+                <p className="text-lg font-bold text-[#8B5A65] mb-6 hover:text-[#8B0025] transition-colors inline-flex items-center gap-2 cursor-pointer">
+                  <ShieldCheck size={18} className="text-[#8B0025]" />
                   <span>{authorName}</span>
                 </p>
               </Link>
             ) : (
-              <p className="text-lg font-bold text-[#B49A63] mb-8">
+              <p className="text-lg font-bold text-[#8B5A65] mb-6">
                 {authorName}
               </p>
             )}
 
-            {/* Price and Cart Action */}
-            <div className={`flex flex-wrap items-center gap-6 p-6 rounded-3xl bg-[#FFFDF7] border border-[#D6C6A8] shadow-sm mb-10 ${isRTL ? 'flex-row' : ''}`}>
-              <div>
-                <span className="text-xs text-[#777363] block mb-1">{isRTL ? 'السعر الرسمي' : 'Price'}</span>
-                <div className="flex items-baseline gap-3">
-                  <span className="text-3xl sm:text-4xl font-black text-[#23432E]">
-                    {book.price} <span className="text-sm text-[#B49A63] font-bold">{t.common.currency}</span>
-                  </span>
-                  {book.original_price && book.original_price > book.price && (
-                    <span className="text-lg text-[#777363] line-through font-semibold">
-                      {book.original_price} {t.common.currency}
-                    </span>
-                  )}
+            {/* Owned Ebook Banner — Instant Read Access */}
+            {ebookOwnership && (
+              <div className="mb-6 p-5 rounded-3xl bg-gradient-to-l from-[#8B0025] to-[#6B0020] text-[#FFFAF4] shadow-lg border border-[#E8D5A3]/40 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-[#E8D5A3] text-[#6B0020] flex items-center justify-center flex-shrink-0">
+                    <BookOpen size={22} />
+                  </div>
+                  <div>
+                    <p className="font-black text-sm">
+                      {isRTL ? 'أنت تمتلك النسخة الإلكترونية من هذا الكتاب' : 'You own the Digital Ebook edition'}
+                    </p>
+                    <p className="text-xs text-[#E8D5A3]">
+                      {isRTL ? 'متاح للقراءة الفورية عبر قارئ دار الرحاب المحمي' : 'Available to read immediately in Dar Al-Rehab Reader'}
+                    </p>
+                  </div>
                 </div>
+                <Link href={`/reader/${book.id}`}>
+                  <motion.span
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#E8D5A3] text-[#6B0020] font-black text-xs cursor-pointer shadow-md hover:bg-[#F0E6C8] transition-all"
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.97 }}
+                  >
+                    <BookOpen size={15} />
+                    <span>{isRTL ? 'اقرأ الكتاب الآن' : 'Read Ebook Now'}</span>
+                  </motion.span>
+                </Link>
               </div>
+            )}
 
-              <motion.button
-                onClick={() => {
-                  addItem({
-                    bookId: book.id,
-                    title: title,
-                    coverUrl: book.cover_url || '',
-                    price: Number(book.price),
-                    quantity: 1,
-                    format: (book.format as any) || 'both',
-                  });
-                  openCart();
-                }}
-                className="mr-auto inline-flex items-center gap-3 px-8 py-4 rounded-full font-bold text-sm bg-[#23432E] text-[#FFFDF7] hover:bg-[#193A28] shadow-lg shadow-[#23432E]/15 transition-all"
-                whileHover={{ scale: 1.02, y: -2 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <ShoppingCart size={18} className="text-[#B49A63]" />
-                <span>{isRTL ? 'أضف إلى السلة' : 'Add to Cart'}</span>
-              </motion.button>
-            </div>
+            {/* Purchasing Options Selector (Physical / Ebook / Both) */}
+            {(() => {
+              const physicalPrice = Number(book.price || 0);
+              const ebookPrice = Number(book.ebook_price ?? book.price ?? 0);
+              const bundlePrice =
+                book.bundle_price !== null && book.bundle_price !== undefined
+                  ? Number(book.bundle_price)
+                  : physicalPrice + ebookPrice;
+
+              const formatOptions: {
+                key: CartItemFormat;
+                available: boolean;
+                title: string;
+                subtitle: string;
+                price: number;
+                icon: typeof BookOpen;
+              }[] = [
+                {
+                  key: 'physical',
+                  available: physicalAvailable,
+                  title: isRTL ? 'النسخة الورقية المطبوعة' : 'Physical Hardcover',
+                  subtitle: isRTL ? 'توصيل لباب المنزل' : 'Printed edition delivered',
+                  price: physicalPrice,
+                  icon: BookOpen,
+                },
+                {
+                  key: 'ebook',
+                  available: ebookAvailable,
+                  title: isRTL ? 'الكتاب الإلكتروني (Ebook)' : 'Digital Ebook Edition',
+                  subtitle: isRTL ? 'قراءة فورية داخل الموقع' : 'Read immediately on website',
+                  price: ebookPrice,
+                  icon: Tablet,
+                },
+                {
+                  key: 'both',
+                  available: physicalAvailable && ebookAvailable,
+                  title: isRTL ? 'النسخة الورقية + الإلكترونية' : 'Physical + Ebook Bundle',
+                  subtitle: isRTL ? 'احصل على النسختين معاً' : 'Get both editions together',
+                  price: bundlePrice,
+                  icon: Layers,
+                },
+              ];
+
+              const visibleOptions = formatOptions.filter((o) => o.available);
+              const activeOption =
+                visibleOptions.find((o) => o.key === selectedFormat) || visibleOptions[0] || formatOptions[0];
+
+              const ctaLabel =
+                activeOption.key === 'ebook'
+                  ? isRTL
+                    ? 'شراء النسخة الإلكترونية — أضف للسلة'
+                    : 'Purchase Ebook — Add to Cart'
+                  : activeOption.key === 'both'
+                    ? isRTL
+                      ? 'أضف النسختين (ورقي + إلكتروني) للسلة'
+                      : 'Add Physical + Ebook to Cart'
+                    : isRTL
+                      ? 'أضف النسخة الورقية للسلة'
+                      : 'Add Physical Book to Cart';
+
+              const alreadyOwnsSelectedEbook =
+                Boolean(ebookOwnership) && (activeOption.key === 'ebook' || activeOption.key === 'both');
+
+              return (
+                <>
+                  {visibleOptions.length > 0 && (
+                    <div className="mb-6">
+                      <p className="text-xs font-bold text-[#8B5A65] mb-3">
+                        {isRTL ? 'اختر صيغة الشراء المناسبة:' : 'Select Edition Format:'}
+                      </p>
+                      <div className={`grid gap-3 ${visibleOptions.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : visibleOptions.length === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+                        {visibleOptions.map((opt) => {
+                          const Icon = opt.icon;
+                          const isSelected = activeOption.key === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              onClick={() => setSelectedFormat(opt.key)}
+                              data-testid={`select-format-${opt.key}`}
+                              className={`p-4 rounded-2xl border-2 transition-all flex flex-col justify-between gap-2 ${isRTL ? 'text-right' : 'text-left'} ${
+                                isSelected
+                                  ? 'border-[#8B0025] bg-[#8B0025]/[0.04] shadow-md'
+                                  : 'border-[#E8C9C9] bg-[#FFFAF4] hover:border-[#E8D5A3]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 w-full">
+                                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isSelected ? 'bg-[#8B0025] text-[#E8D5A3]' : 'bg-[#F9EDE8] text-[#8B0025]'}`}>
+                                  <Icon size={16} />
+                                </div>
+                                {isSelected && (
+                                  <span className="w-5 h-5 rounded-full bg-[#8B0025] text-[#FFFAF4] flex items-center justify-center">
+                                    <Check size={12} />
+                                  </span>
+                                )}
+                              </div>
+                              <div>
+                                <p className="font-extrabold text-sm text-[#8B0025]">{opt.title}</p>
+                                <p className="text-[11px] text-[#8B5A65] mt-0.5">{opt.subtitle}</p>
+                              </div>
+                              <p className="font-black text-lg text-[#8B0025]">
+                                {opt.price} <span className="text-xs font-bold text-[#8B5A65]">{t.common.currency}</span>
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Price and Cart Action */}
+                  <div className={`flex flex-wrap items-center gap-6 p-6 rounded-3xl bg-[#FFFAF4] border border-[#E8C9C9] shadow-sm mb-10 ${isRTL ? 'flex-row' : ''}`}>
+                    <div>
+                      <span className="text-xs text-[#8B5A65] block mb-1">
+                        {activeOption.key === 'ebook'
+                          ? isRTL
+                            ? 'سعر النسخة الإلكترونية'
+                            : 'Ebook Price'
+                          : activeOption.key === 'both'
+                            ? isRTL
+                              ? 'سعر الباقة المزدوجة'
+                              : 'Bundle Price'
+                            : isRTL
+                              ? 'سعر النسخة الورقية'
+                              : 'Physical Price'}
+                      </span>
+                      <div className="flex items-baseline gap-3">
+                        <span className="text-3xl sm:text-4xl font-black text-[#8B0025]">
+                          {activeOption.price} <span className="text-sm text-[#8B5A65] font-bold">{t.common.currency}</span>
+                        </span>
+                        {activeOption.key === 'physical' && book.original_price && book.original_price > book.price && (
+                          <span className="text-lg text-[#8B5A65] line-through font-semibold">
+                            {book.original_price} {t.common.currency}
+                          </span>
+                        )}
+                      </div>
+                      {activeOption.key === 'ebook' && (
+                        <p className="text-[11px] text-[#8B5A65] font-bold mt-1 flex items-center gap-1">
+                          <Lock size={11} className="text-[#8B0025]" />
+                          <span>{isRTL ? 'قراءة محمية داخل المنصة — بدون شحن' : 'Protected online reader — no shipping needed'}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    {alreadyOwnsSelectedEbook ? (
+                      <Link href={`/reader/${book.id}`} className="mr-auto">
+                        <motion.span
+                          className="inline-flex items-center gap-3 px-8 py-4 rounded-full font-bold text-sm bg-[#8B0025] text-[#FFFAF4] hover:bg-[#6B0020] shadow-lg shadow-[#8B0025]/15 transition-all cursor-pointer"
+                          whileHover={{ scale: 1.02, y: -2 }}
+                          whileTap={{ scale: 0.98 }}
+                        >
+                          <BookOpen size={18} className="text-[#E8D5A3]" />
+                          <span>{isRTL ? 'تمتلك هذا الكتاب — اقرأ الآن' : 'Owned — Open Ebook Reader'}</span>
+                        </motion.span>
+                      </Link>
+                    ) : (
+                      <motion.button
+                        onClick={() => {
+                          addItem({
+                            bookId: book.id,
+                            title: title,
+                            coverUrl: book.cover_url || '',
+                            price: Number(activeOption.price),
+                            quantity: 1,
+                            format: activeOption.key,
+                          });
+                          openCart();
+                        }}
+                        data-testid="add-to-cart-btn"
+                        className="mr-auto inline-flex items-center gap-3 px-8 py-4 rounded-full font-bold text-sm bg-[#8B0025] text-[#FFFAF4] hover:bg-[#6B0020] shadow-lg shadow-[#8B0025]/15 transition-all"
+                        whileHover={{ scale: 1.02, y: -2 }}
+                        whileTap={{ scale: 0.98 }}
+                      >
+                        {activeOption.key === 'ebook' ? (
+                          <Tablet size={18} className="text-[#E8D5A3]" />
+                        ) : (
+                          <ShoppingCart size={18} className="text-[#E8D5A3]" />
+                        )}
+                        <span>{ctaLabel}</span>
+                      </motion.button>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
 
             {/* Meta Specifications */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10 text-center">
@@ -315,21 +515,21 @@ export function BookDetail() {
                 { label: isRTL ? 'سنة النشر' : 'Year', value: book.published_date ? new Date(book.published_date).getFullYear() : '2025' },
                 { label: t.book.language, value: book.language === 'en' ? 'الإنجليزية' : 'العربية' },
               ].map(({ label, value }) => (
-                <div key={label} className="bg-[#FFFDF7] rounded-2xl p-4 border border-[#D6C6A8]">
-                  <p className="text-[11px] font-bold text-[#777363] mb-1">{label}</p>
-                  <p className="font-extrabold text-xs text-[#23432E]">{value}</p>
+                <div key={label} className="bg-[#FFFAF4] rounded-2xl p-4 border border-[#E8C9C9]">
+                  <p className="text-[11px] font-bold text-[#8B5A65] mb-1">{label}</p>
+                  <p className="font-extrabold text-xs text-[#8B0025]">{value}</p>
                 </div>
               ))}
             </div>
 
             {/* Description & Synopsis */}
-            <div className="bg-[#FFFDF7] rounded-3xl p-6 sm:p-8 border border-[#D6C6A8] shadow-sm mb-10">
-              <h3 className="text-lg font-bold text-[#23432E] mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#B49A63]" />
+            <div className="bg-[#FFFAF4] rounded-3xl p-6 sm:p-8 border border-[#E8C9C9] shadow-sm mb-10">
+              <h3 className="text-lg font-bold text-[#8B0025] mb-4 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#E8D5A3]" />
                 <span>{isRTL ? 'عن هذا الإصدار' : 'About This Book'}</span>
               </h3>
               <div 
-                className="text-base text-[#263A2C]/90 leading-relaxed font-arabic"
+                className="text-base text-[#3D0010]/90 leading-relaxed font-arabic"
                 dangerouslySetInnerHTML={{ __html: sanitizeHTML(description?.replace(/\n/g, '<br/>') || '') }}
               />
             </div>
@@ -340,34 +540,34 @@ export function BookDetail() {
 
         {/* Rating and Reviews Section */}
         <section className="mb-24">
-          <div className="bg-[#FFFDF7] rounded-3xl p-8 sm:p-12 border border-[#D6C6A8] shadow-sm">
-            <h3 className="text-2xl font-bold text-[#23432E] mb-8 flex items-center gap-3">
-              <MessageCircle size={22} className="text-[#B49A63]" />
+          <div className="bg-[#FFFAF4] rounded-3xl p-8 sm:p-12 border border-[#E8C9C9] shadow-sm">
+            <h3 className="text-2xl font-bold text-[#8B0025] mb-8 flex items-center gap-3">
+              <MessageCircle size={22} className="text-[#E8D5A3]" />
               <span>{isRTL ? 'تقييمات وآراء القراء' : 'Reader Reviews & Ratings'}</span>
             </h3>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* Rating Summary */}
-              <div className="lg:col-span-5 p-6 rounded-2xl bg-[#EDE5D4]/40 border border-[#D6C6A8]">
+              <div className="lg:col-span-5 p-6 rounded-2xl bg-[#F9EDE8]/40 border border-[#E8C9C9]">
                 <div className="flex items-center gap-4 mb-6">
-                  <span className="text-5xl font-black text-[#23432E]">
+                  <span className="text-5xl font-black text-[#8B0025]">
                     {(rating?.average || 5).toFixed(1)}
                   </span>
                   <div>
                     <div className="flex items-center gap-1 mb-1">
                       {[1, 2, 3, 4, 5].map((s) => (
-                        <Star key={s} size={16} className="fill-[#B49A63] text-[#B49A63]" />
+                        <Star key={s} size={16} className="fill-[#E8D5A3] text-[#E8D5A3]" />
                       ))}
                     </div>
-                    <span className="text-xs text-[#777363] font-bold">
+                    <span className="text-xs text-[#8B5A65] font-bold">
                       {rating?.count || 1} {isRTL ? 'تقييماً معتمداً' : 'Verified Reviews'}
                     </span>
                   </div>
                 </div>
 
                 {/* Rating Input Form */}
-                <div className="pt-6 border-t border-[#D6C6A8]/60">
-                  <p className="text-xs font-bold text-[#23432E] mb-3">
+                <div className="pt-6 border-t border-[#E8C9C9]/60">
+                  <p className="text-xs font-bold text-[#8B0025] mb-3">
                     {userRating > 0 ? (isRTL ? 'تعديل تقييمك:' : 'Edit review:') : (isRTL ? 'أضف تقييمك ورأيك:' : 'Add your rating:')}
                   </p>
                   <div className="flex items-center gap-1.5 mb-4">
@@ -384,8 +584,8 @@ export function BookDetail() {
                           size={24}
                           className={`${
                             star <= (hoverRating || draftRating || 0)
-                              ? 'fill-[#B49A63] text-[#B49A63]'
-                              : 'text-[#D6C6A8]'
+                              ? 'fill-[#E8D5A3] text-[#E8D5A3]'
+                              : 'text-[#E8C9C9]'
                           }`}
                         />
                       </button>
@@ -396,14 +596,14 @@ export function BookDetail() {
                     value={reviewComment}
                     onChange={(e) => setReviewComment(e.target.value)}
                     placeholder={isRTL ? 'شاركنا انطباعك عن الكتاب...' : 'Share your impressions...'}
-                    className="w-full bg-[#FFFDF7] border border-[#D6C6A8] rounded-xl p-3 text-sm text-[#263A2C] placeholder-[#777363]/60 focus:outline-none focus:border-[#B49A63] mb-3 resize-none"
+                    className="w-full bg-[#FFFAF4] border border-[#E8C9C9] rounded-xl p-3 text-sm text-[#3D0010] placeholder-[#8B5A65]/60 focus:outline-none focus:border-[#E8D5A3] mb-3 resize-none"
                     rows={3}
                   />
 
                   <button
                     onClick={handleSubmitReview}
                     disabled={isRating}
-                    className="w-full py-2.5 rounded-full font-bold text-xs bg-[#23432E] text-[#FFFDF7] hover:bg-[#193A28] transition-colors"
+                    className="w-full py-2.5 rounded-full font-bold text-xs bg-[#8B0025] text-[#FFFAF4] hover:bg-[#6B0020] transition-colors"
                   >
                     {isRating ? (isRTL ? 'جاري الحفظ...' : 'Saving...') : (isRTL ? 'إرسال التقييم' : 'Submit Review')}
                   </button>
@@ -413,12 +613,12 @@ export function BookDetail() {
               {/* Review List */}
               <div className="lg:col-span-7 space-y-4">
                 {reviewsLoading ? (
-                  <div className="h-28 bg-[#EDE5D4] rounded-2xl animate-pulse" />
+                  <div className="h-28 bg-[#F9EDE8] rounded-2xl animate-pulse" />
                 ) : reviews && (reviews as any[]).length > 0 ? (
                   (reviews as any[]).map((rev: any) => (
-                    <div key={rev.id} className="p-5 rounded-2xl bg-[#EDE5D4]/20 border border-[#D6C6A8]">
+                    <div key={rev.id} className="p-5 rounded-2xl bg-[#F9EDE8]/20 border border-[#E8C9C9]">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="font-bold text-sm text-[#23432E]">
+                        <span className="font-bold text-sm text-[#8B0025]">
                           {rev.profiles?.full_name || (isRTL ? 'قارئ موثوق' : 'Verified Reader')}
                         </span>
                         <div className="flex items-center gap-1">
@@ -426,19 +626,19 @@ export function BookDetail() {
                             <Star
                               key={s}
                               size={12}
-                              className={s <= rev.rating ? 'fill-[#B49A63] text-[#B49A63]' : 'text-[#D6C6A8]'}
+                              className={s <= rev.rating ? 'fill-[#E8D5A3] text-[#E8D5A3]' : 'text-[#E8C9C9]'}
                             />
                           ))}
                         </div>
                       </div>
-                      <p className="text-sm text-[#263A2C]/80 leading-relaxed">
+                      <p className="text-sm text-[#3D0010]/80 leading-relaxed">
                         "{rev.comment || (isRTL ? 'إصدار استثنائي ومتقن الإخراج.' : 'Exceptional edition.')}"
                       </p>
                     </div>
                   ))
                 ) : (
-                  <div className="p-8 text-center bg-[#EDE5D4]/20 rounded-2xl border border-[#D6C6A8]">
-                    <p className="text-sm text-[#777363]">
+                  <div className="p-8 text-center bg-[#F9EDE8]/20 rounded-2xl border border-[#E8C9C9]">
+                    <p className="text-sm text-[#8B5A65]">
                       {isRTL ? 'كن أول من يشاركنا انطباعه عن هذا الإصدار الرفيع.' : 'Be the first to share your review of this book.'}
                     </p>
                   </div>
@@ -453,10 +653,10 @@ export function BookDetail() {
           <section>
             <div className="flex items-center justify-between mb-8">
               <div>
-                <span className="text-xs font-bold text-[#B49A63] tracking-widest uppercase block mb-1">
+                <span className="text-xs font-bold text-[#E8D5A3] tracking-widest uppercase block mb-1">
                   {isRTL ? 'مختارات مماثلة' : 'Related Titles'}
                 </span>
-                <h3 className="text-2xl font-bold text-[#23432E]">
+                <h3 className="text-2xl font-bold text-[#8B0025]">
                   {isRTL ? 'إصدارات قد تنال إعجابك' : 'You May Also Enjoy'}
                 </h3>
               </div>

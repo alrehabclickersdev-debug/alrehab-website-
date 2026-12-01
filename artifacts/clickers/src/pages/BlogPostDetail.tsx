@@ -15,20 +15,20 @@ export function BlogPostDetail() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: '#F5F0E3' }}>
-        <div className="w-12 h-12 border-4 rounded-full animate-spin" style={{ borderColor: '#D6C6A8', borderTopColor: '#23432E' }} />
+      <div className="min-h-screen flex items-center justify-center" style={{ background: '#FDF8F0' }}>
+        <div className="w-12 h-12 border-4 rounded-full animate-spin" style={{ borderColor: '#E8C9C9', borderTopColor: '#8B0025' }} />
       </div>
     );
   }
 
   if (!post) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center pt-32" style={{ background: '#F5F0E3' }}>
-        <h2 className="text-3xl font-bold mb-4 font-arabic" style={{ color: '#23432E' }}>
+      <div className="min-h-screen flex flex-col items-center justify-center pt-32" style={{ background: '#FDF8F0' }}>
+        <h2 className="text-3xl font-bold mb-4 font-arabic" style={{ color: '#8B0025' }}>
           {isRTL ? 'المقال غير متوفر' : 'Post not found'}
         </h2>
         <Link href="/blog">
-          <button className="px-6 py-3 rounded-full font-bold font-arabic text-sm" style={{ background: '#23432E', color: '#FFFDF7' }}>
+          <button className="px-6 py-3 rounded-full font-bold font-arabic text-sm" style={{ background: '#8B0025', color: '#FFFAF4' }}>
             {isRTL ? 'العودة للمدونة' : 'Back to Blog'}
           </button>
         </Link>
@@ -40,11 +40,11 @@ export function BlogPostDetail() {
   const content = language === 'ar' ? post.content_ar : post.content_en;
 
   return (
-    <div className="min-h-screen" style={{ background: '#F5F0E3' }}>
+    <div className="min-h-screen" style={{ background: '#FDF8F0' }}>
       {/* Reading Progress Bar */}
       <motion.div
         className="fixed top-0 left-0 right-0 h-1.5 z-[100] origin-left"
-        style={{ scaleX, background: '#B49A63' }}
+        style={{ scaleX, background: '#E8D5A3' }}
       />
 
       {/* Hero Header */}
@@ -56,13 +56,13 @@ export function BlogPostDetail() {
             className={`flex items-center gap-4 mb-8 ${isRTL ? 'flex-row-reverse' : ''}`}
           >
             <Link href="/blog">
-              <button className="flex items-center gap-2 font-bold uppercase tracking-wider text-xs font-arabic transition-all" style={{ color: '#B49A63' }}>
+              <button className="flex items-center gap-2 font-bold uppercase tracking-wider text-xs font-arabic transition-all" style={{ color: '#E8D5A3' }}>
                 {isRTL ? <ChevronRight size={14} /> : <ArrowLeft size={14} />}
                 <span>{isRTL ? 'العودة للمدونة' : 'Editorial News'}</span>
               </button>
             </Link>
-            <div className="h-px w-8" style={{ background: '#D6C6A8' }} />
-            <span className="font-bold uppercase tracking-wider text-xs font-arabic" style={{ color: '#777363' }}>{post.category}</span>
+            <div className="h-px w-8" style={{ background: '#E8C9C9' }} />
+            <span className="font-bold uppercase tracking-wider text-xs font-arabic" style={{ color: '#8B5A65' }}>{post.category}</span>
           </motion.div>
 
           <motion.h1
@@ -70,7 +70,7 @@ export function BlogPostDetail() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
             className="text-4xl md:text-6xl font-black leading-[1.2] mb-10 font-arabic"
-            style={{ color: '#23432E' }}
+            style={{ color: '#8B0025' }}
           >
             {title}
           </motion.h1>
@@ -84,36 +84,36 @@ export function BlogPostDetail() {
             <div className={`flex items-center gap-4 ${isRTL ? 'flex-row-reverse' : ''}`}>
               <div
                 className="w-14 h-14 rounded-2xl flex items-center justify-center overflow-hidden"
-                style={{ background: '#EDE5D4', border: '1px solid #D6C6A8' }}
+                style={{ background: '#F9EDE8', border: '1px solid #E8C9C9' }}
               >
                 {post.authors?.photo_url ? (
                   <img src={post.authors.photo_url} className="w-full h-full object-cover" alt="" />
                 ) : (
-                  <User size={24} style={{ color: '#B49A63' }} />
+                  <User size={24} style={{ color: '#E8D5A3' }} />
                 )}
               </div>
               <div className={isRTL ? 'text-right' : 'text-left'}>
-                <p className="font-bold text-lg font-arabic" style={{ color: '#23432E' }}>
+                <p className="font-bold text-lg font-arabic" style={{ color: '#8B0025' }}>
                   {language === 'ar' ? post.authors?.name_ar : post.authors?.name_en}
                 </p>
-                <p className="text-xs font-bold uppercase tracking-wider font-arabic" style={{ color: '#B49A63' }}>
+                <p className="text-xs font-bold uppercase tracking-wider font-arabic" style={{ color: '#E8D5A3' }}>
                   {isRTL ? 'كاتب المقال' : 'Article Author'}
                 </p>
               </div>
             </div>
 
-            <div className="h-10 w-px hidden sm:block" style={{ background: '#D6C6A8' }} />
+            <div className="h-10 w-px hidden sm:block" style={{ background: '#E8C9C9' }} />
 
             <div className={`flex items-center gap-6 ${isRTL ? 'flex-row-reverse' : ''}`}>
               <div className={`flex items-center gap-2 ${isRTL ? 'flex-row-reverse' : ''}`}>
-                <Calendar size={16} style={{ color: '#B49A63' }} />
-                <span className="font-bold text-xs font-arabic" style={{ color: '#777363' }}>
+                <Calendar size={16} style={{ color: '#E8D5A3' }} />
+                <span className="font-bold text-xs font-arabic" style={{ color: '#8B5A65' }}>
                   {post.published_at ? new Date(post.published_at).toLocaleDateString(language === 'ar' ? 'ar-SA' : 'en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'مؤخراً'}
                 </span>
               </div>
               <div className={`flex items-center gap-2 ${isRTL ? 'flex-row-reverse' : ''}`}>
-                <Clock size={16} style={{ color: '#B49A63' }} />
-                <span className="font-bold text-xs font-arabic" style={{ color: '#777363' }}>
+                <Clock size={16} style={{ color: '#E8D5A3' }} />
+                <span className="font-bold text-xs font-arabic" style={{ color: '#8B5A65' }}>
                   {post.read_time} {isRTL ? 'قراءة' : 'read'}
                 </span>
               </div>
@@ -132,7 +132,7 @@ export function BlogPostDetail() {
               transition={{ duration: 1 }}
               className="relative aspect-[21/9] rounded-[3rem] overflow-hidden"
               style={{
-                border: '1px solid #D6C6A8',
+                border: '1px solid #E8C9C9',
                 boxShadow: '0 20px 60px -15px rgba(35,67,46,0.15)'
               }}
             >
@@ -148,24 +148,24 @@ export function BlogPostDetail() {
         <div className="hidden md:flex flex-col gap-4 sticky top-32 h-fit">
           <button
             className="w-12 h-12 rounded-2xl flex items-center justify-center transition-all shadow-sm"
-            style={{ background: '#FFFDF7', border: '1px solid #D6C6A8', color: '#23432E' }}
+            style={{ background: '#FFFAF4', border: '1px solid #E8C9C9', color: '#8B0025' }}
           >
             <Facebook size={18} />
           </button>
           <button
             className="w-12 h-12 rounded-2xl flex items-center justify-center transition-all shadow-sm"
-            style={{ background: '#FFFDF7', border: '1px solid #D6C6A8', color: '#23432E' }}
+            style={{ background: '#FFFAF4', border: '1px solid #E8C9C9', color: '#8B0025' }}
           >
             <Twitter size={18} />
           </button>
           <button
             className="w-12 h-12 rounded-2xl flex items-center justify-center transition-all shadow-sm"
-            style={{ background: '#FFFDF7', border: '1px solid #D6C6A8', color: '#23432E' }}
+            style={{ background: '#FFFAF4', border: '1px solid #E8C9C9', color: '#8B0025' }}
           >
             <Link2 size={18} />
           </button>
-          <div className="h-16 w-px mx-auto" style={{ background: '#D6C6A8' }} />
-          <span className="[writing-mode:vertical-lr] text-[10px] font-bold uppercase tracking-wider rotate-180 font-arabic" style={{ color: '#777363' }}>
+          <div className="h-16 w-px mx-auto" style={{ background: '#E8C9C9' }} />
+          <span className="[writing-mode:vertical-lr] text-[10px] font-bold uppercase tracking-wider rotate-180 font-arabic" style={{ color: '#8B5A65' }}>
             {isRTL ? 'مشاركة' : 'Share'}
           </span>
         </div>
@@ -178,19 +178,19 @@ export function BlogPostDetail() {
               break-words overflow-wrap-anywhere
               ${isRTL ? 'font-arabic text-right' : ''}
             `}
-            style={{ color: '#263A2C' }}
+            style={{ color: '#3D0010' }}
             dangerouslySetInnerHTML={{ __html: sanitizeHTML(content || '') }}
           />
 
           {/* Footer Tags/Credits */}
-          <div className="mt-20 pt-8 border-t flex flex-wrap items-center justify-between gap-6" style={{ borderColor: '#D6C6A8' }}>
+          <div className="mt-20 pt-8 border-t flex flex-wrap items-center justify-between gap-6" style={{ borderColor: '#E8C9C9' }}>
             <div className={`flex items-center gap-3 ${isRTL ? 'flex-row-reverse' : ''}`}>
-              <span className="font-bold text-xs uppercase tracking-wider font-arabic" style={{ color: '#777363' }}>
+              <span className="font-bold text-xs uppercase tracking-wider font-arabic" style={{ color: '#8B5A65' }}>
                 {isRTL ? 'التصنيف:' : 'Category:'}
               </span>
               <span
                 className="px-3.5 py-1 rounded-full text-xs font-bold font-arabic"
-                style={{ background: '#EDE5D4', color: '#23432E', border: '1px solid #D6C6A8' }}
+                style={{ background: '#F9EDE8', color: '#8B0025', border: '1px solid #E8C9C9' }}
               >
                 {post.category}
               </span>
@@ -199,9 +199,9 @@ export function BlogPostDetail() {
             <Button
               variant="outline"
               className="rounded-full gap-2 font-bold font-arabic px-6 py-2.5 h-auto transition-all"
-              style={{ background: '#FFFDF7', border: '1px solid #D6C6A8', color: '#23432E' }}
+              style={{ background: '#FFFAF4', border: '1px solid #E8C9C9', color: '#8B0025' }}
             >
-              <Share2 size={16} style={{ color: '#B49A63' }} />
+              <Share2 size={16} style={{ color: '#E8D5A3' }} />
               <span>{isRTL ? 'مشاركة هذا المقال' : 'Share article'}</span>
             </Button>
           </div>

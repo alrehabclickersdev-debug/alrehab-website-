@@ -27,7 +27,7 @@ export function WorldCard({ world, index = 0 }: WorldCardProps) {
         <div
           className="cursor-pointer relative rounded-[2.5rem] overflow-hidden aspect-[16/10] transition-all duration-700 hover:scale-[1.01]"
           style={{
-            background: '#193A28',
+            background: '#6B0020',
             boxShadow: '0 20px 50px -10px rgba(35,67,46,0.3)',
             border: '1px solid rgba(180,154,99,0.3)'
           }}
@@ -41,7 +41,7 @@ export function WorldCard({ world, index = 0 }: WorldCardProps) {
               loading="lazy"
             />
           ) : (
-            <div className="absolute inset-0 w-full h-full" style={{ backgroundColor: world.color_primary || '#23432E' }} />
+            <div className="absolute inset-0 w-full h-full" style={{ backgroundColor: world.color_primary || '#8B0025' }} />
           )}
 
           {/* Sophisticated Gradients */}
@@ -56,10 +56,10 @@ export function WorldCard({ world, index = 0 }: WorldCardProps) {
           <div className={`absolute top-6 ${isRTL ? 'right-6' : 'left-6'}`}>
             <div
               className="flex items-center gap-2 px-4 py-2 rounded-full shadow-lg"
-              style={{ background: 'rgba(255,253,247,0.9)', backdropFilter: 'blur(8px)', border: '1px solid #D6C6A8' }}
+              style={{ background: 'rgba(255,253,247,0.9)', backdropFilter: 'blur(8px)', border: '1px solid #E8C9C9' }}
             >
-              <BookOpen size={14} style={{ color: '#23432E' }} />
-              <span className="text-xs font-bold font-arabic" style={{ color: '#23432E' }}>
+              <BookOpen size={14} style={{ color: '#8B0025' }} />
+              <span className="text-xs font-bold font-arabic" style={{ color: '#8B0025' }}>
                 {t.worlds.books}
               </span>
             </div>
@@ -67,10 +67,10 @@ export function WorldCard({ world, index = 0 }: WorldCardProps) {
 
           {/* Content Area */}
           <div className={`absolute inset-0 flex flex-col justify-end p-8 md:p-10 ${isRTL ? 'text-right' : 'text-left'}`}>
-            <span className="font-bold text-xs tracking-[0.3em] uppercase mb-2 font-arabic" style={{ color: '#B49A63' }}>
+            <span className="font-bold text-xs tracking-[0.3em] uppercase mb-2 font-arabic" style={{ color: '#E8D5A3' }}>
               {isRTL ? 'سلسلة أدبية' : 'Narrative Series'}
             </span>
-            <h3 className="font-black text-2xl md:text-3xl mb-3 leading-tight font-arabic" style={{ color: '#FFFDF7' }}>
+            <h3 className="font-black text-2xl md:text-3xl mb-3 leading-tight font-arabic" style={{ color: '#FFFAF4' }}>
               {name}
             </h3>
             <p className={`text-sm line-clamp-2 mb-6 max-w-sm font-arabic leading-relaxed ${isRTL ? 'ml-auto' : 'mr-auto'}`} style={{ color: 'rgba(255,253,247,0.7)' }}>
@@ -79,7 +79,7 @@ export function WorldCard({ world, index = 0 }: WorldCardProps) {
 
             <motion.div
               className={`inline-flex items-center gap-3 text-sm font-bold font-arabic ${isRTL ? 'flex-row-reverse' : ''}`}
-              style={{ color: '#B49A63' }}
+              style={{ color: '#E8D5A3' }}
             >
               <span>{t.worlds.explore}</span>
               <motion.div

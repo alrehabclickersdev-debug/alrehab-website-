@@ -3,16 +3,24 @@ import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
-import { TrendingUp, ShoppingBag, Users, BookOpen } from 'lucide-react';
+import { TrendingUp, ShoppingBag, Users, BookOpen, Tablet, Clock, Award, Activity } from 'lucide-react';
 import { format } from 'date-fns';
+import { useQuery } from '@tanstack/react-query';
 import { AdminLayout, AdminPageHeader, StatCard } from '@/components/admin/AdminLayout';
 import { useAnalytics, useBooks } from '@/services/supabase.hooks';
+import { ebookApi } from '@/services/ebook.api';
 
 const GENRE_COLORS = ['#8B1D3D', '#C9A84C', '#B5896B', '#6B4C3B', '#D4A574', '#8B3A3A', '#4A7C59', '#2C5F8A'];
 
 export function AdminAnalytics() {
-  const { data: analytics, isLoading } = useAnalytics();
+  const { data: analytics } = useAnalytics();
   const { data: books } = useBooks({ status: undefined });
+  const { data: ebookAnalytics } = useQuery({
+    queryKey: ['admin', 'ebook-analytics'],
+    queryFn: () => ebookApi.getAdminEbookAnalytics(),
+    staleTime: 0,
+    refetchOnMount: true,
+  });
 
   const revenueData = (analytics?.salesByDay ?? []).slice(0, 30).reverse().map((d) => ({
     date: format(new Date((d as { sale_date: string }).sale_date), 'MM/dd'),
@@ -167,6 +175,99 @@ export function AdminAnalytics() {
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* Ebook Sales & Reading Engagement Analytics */}
+      <div className="mt-10 space-y-6" dir="rtl">
+        <div>
+          <h2 className="text-2xl font-black text-white font-arabic">تحليلات الكتب الإلكترونية وتفاعل القراء</h2>
+          <p className="text-slate-400 text-xs font-arabic mt-1">إحصائيات مبيعات الكتب الرقمية، جلسات القراءة، ونسب الإتمام</p>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
+          <StatCard
+            label="مبيعات الكتب الإلكترونية"
+            value={ebookAnalytics?.summary?.totalEbookPurchases ?? 0}
+            icon={Tablet}
+            color="violet"
+          />
+          <StatCard
+            label="إيرادات الكتب الإلكترونية"
+            value={`${(ebookAnalytics?.summary?.totalEbookRevenue ?? 0).toLocaleString()} ج.م`}
+            icon={TrendingUp}
+            color="emerald"
+          />
+          <StatCard
+            label="إجمالي جلسات القراءة"
+            value={ebookAnalytics?.summary?.totalReadingSessions ?? 0}
+            icon={Activity}
+            color="sky"
+          />
+          <StatCard
+            label="نسبة إتمام القراءة / المتوسط"
+            value={`${ebookAnalytics?.summary?.completionRate ?? 0}% / ${ebookAnalytics?.summary?.averageProgress ?? 0}%`}
+            icon={Award}
+            color="amber"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Most Purchased Ebooks */}
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-right">
+            <h3 className="text-lg font-black text-white font-arabic mb-1">الكتب الإلكترونية الأكثر شراءً</h3>
+            <p className="text-xs text-slate-400 mb-5 font-arabic">
+              إجمالي الملاك النشطين: {ebookAnalytics?.summary?.totalActiveOwners ?? 0} • دقائق القراءة: {ebookAnalytics?.summary?.totalReadingMinutes ?? 0} دقيقة
+            </p>
+            {(ebookAnalytics?.mostPurchased ?? []).length === 0 ? (
+              <p className="text-slate-500 text-xs py-10 text-center font-arabic">لا توجد مبيعات كتب إلكترونية مسجلة بعد</p>
+            ) : (
+              <div className="space-y-3">
+                {(ebookAnalytics?.mostPurchased ?? []).map((item: any, idx: number) => (
+                  <div key={item.bookId} className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-sm font-mono font-black text-amber-400">#{idx + 1}</span>
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-white truncate font-arabic">{item.title_ar || item.title_en}</p>
+                        <p className="text-xs text-slate-400">{item.purchases} عملية شراء • {item.activeOwners} قارئ مفعل</p>
+                      </div>
+                    </div>
+                    <span className="font-black text-emerald-400 text-sm">{Number(item.revenue || 0).toFixed(0)} ج.م</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Most Actively Read Ebooks */}
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-right">
+            <h3 className="text-lg font-black text-white font-arabic mb-1">الكتب الإلكترونية الأكثر قراءة</h3>
+            <p className="text-xs text-slate-400 mb-5 font-arabic">حسب عدد الجلسات، مدة القراءة، ومتوسط التقدم</p>
+            {(ebookAnalytics?.mostActivelyRead ?? []).length === 0 ? (
+              <p className="text-slate-500 text-xs py-10 text-center font-arabic">لا توجد جلسات قراءة مسجلة بعد</p>
+            ) : (
+              <div className="space-y-3">
+                {(ebookAnalytics?.mostActivelyRead ?? []).map((item: any, idx: number) => (
+                  <div key={item.bookId} className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-sm font-mono font-black text-sky-400">#{idx + 1}</span>
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-white truncate font-arabic">{item.title_ar || item.title_en}</p>
+                        <p className="text-xs text-slate-400">
+                          {item.totalSessions} جلسة • {Math.round((item.totalDurationSeconds || 0) / 60)} د • إتمام {item.completionRate}%
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-left">
+                      <span className="font-black text-amber-400 text-sm flex items-center gap-1">
+                        <Clock size={12} /> {item.avgProgress}%
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </AdminLayout>
   );

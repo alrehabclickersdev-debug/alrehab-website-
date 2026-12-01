@@ -4,8 +4,8 @@
   "description": "نمنح الكلمات بيتاً، والأفكار طريقاً إلى القارئ.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F5F0E3",
-  "theme_color": "#23432E",
+  "background_color": "#FDF8F0",
+  "theme_color": "#8B0025",
   "lang": "ar",
   "dir": "rtl",
   "icons": [

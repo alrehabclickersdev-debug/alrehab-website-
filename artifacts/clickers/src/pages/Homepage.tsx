@@ -26,10 +26,10 @@ function HeroSection() {
   return (
     <section 
       id="hero-section"
-      className="relative flex items-center overflow-hidden bg-[#F5F0E3] pt-24 pb-12 lg:min-h-[96vh] lg:pt-28 lg:pb-20"
+      className="relative flex items-center overflow-hidden bg-[#FDF8F0] pt-24 pb-12 lg:min-h-[96vh] lg:pt-28 lg:pb-20"
       style={{
         backgroundImage: `url('/alrehab-bg.png')`,
-        backgroundColor: '#F5F0E3',
+        backgroundColor: '#FDF8F0',
       }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full relative z-10">
@@ -65,35 +65,35 @@ function HeroSection() {
             <div className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 sm:gap-4 w-full sm:w-auto mt-2 lg:mt-0 ${isRTL ? 'sm:flex-row' : ''}`}>
               <Link href="/store" className="w-full sm:w-auto">
                 <motion.span
-                  className="w-full sm:w-auto justify-center inline-flex items-center gap-3 px-8 py-4 rounded-full font-arabic font-bold text-sm bg-[#23432E] text-[#FFFDF7] shadow-xl shadow-[#23432E]/25 hover:bg-[#193A28] cursor-pointer transition-all border border-[#B49A63]/40"
+                  className="w-full sm:w-auto justify-center inline-flex items-center gap-3 px-8 py-4 rounded-full font-arabic font-bold text-sm bg-[#8B0025] text-[#FFFAF4] shadow-xl shadow-[#8B0025]/25 hover:bg-[#6B0020] cursor-pointer transition-all border border-[#E8D5A3]/40"
                   whileHover={{ scale: 1.04, y: -2 }}
                   whileTap={{ scale: 0.97 }}
                 >
                   <span>{isRTL ? 'اكتشف إصداراتنا' : 'Explore Publications'}</span>
-                  {isRTL ? <ArrowLeft size={16} className="text-[#B49A63]" /> : <ArrowRight size={16} className="text-[#B49A63]" />}
+                  {isRTL ? <ArrowLeft size={16} className="text-[#E8D5A3]" /> : <ArrowRight size={16} className="text-[#E8D5A3]" />}
                 </motion.span>
               </Link>
 
               <Link href="/about" className="w-full sm:w-auto">
                 <motion.span
-                  className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-7 py-4 rounded-full font-arabic font-bold text-sm text-[#23432E] bg-[#FFFDF7]/90 backdrop-blur-md border border-[#B49A63]/60 hover:bg-[#EDE5D4] cursor-pointer transition-all shadow-sm"
+                  className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-7 py-4 rounded-full font-arabic font-bold text-sm text-[#8B0025] bg-[#FFFAF4]/90 backdrop-blur-md border border-[#E8D5A3]/60 hover:bg-[#F9EDE8] cursor-pointer transition-all shadow-sm"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >
-                  <Scroll size={16} className="text-[#B49A63]" />
+                  <Scroll size={16} className="text-[#E8D5A3]" />
                   <span>{isRTL ? 'تعرف على دار الرحاب' : 'About Dar Al-Rehab'}</span>
                 </motion.span>
               </Link>
             </div>
 
             {/* Editorial Mini Credo */}
-            <div className="mt-6 pt-4 border-t border-[#D6C6A8]/60 flex flex-wrap items-center gap-3 sm:gap-6 text-xs text-[#263A2C] font-arabic font-bold w-full">
-              <div className="flex items-center gap-2 bg-[#FFFDF7]/70 backdrop-blur-sm px-3.5 py-1.5 rounded-full border border-[#D6C6A8]/50 shadow-xs">
-                <CheckCircle2 size={15} className="text-[#B49A63]" />
+            <div className="mt-6 pt-4 border-t border-[#E8C9C9]/60 flex flex-wrap items-center gap-3 sm:gap-6 text-xs text-[#3D0010] font-arabic font-bold w-full">
+              <div className="flex items-center gap-2 bg-[#FFFAF4]/70 backdrop-blur-sm px-3.5 py-1.5 rounded-full border border-[#E8C9C9]/50 shadow-xs">
+                <CheckCircle2 size={15} className="text-[#E8D5A3]" />
                 <span>{isRTL ? 'طباعة فاخرة ومستدامة' : 'Fine Sustainable Printing'}</span>
               </div>
-              <div className="flex items-center gap-2 bg-[#FFFDF7]/70 backdrop-blur-sm px-3.5 py-1.5 rounded-full border border-[#D6C6A8]/50 shadow-xs">
-                <CheckCircle2 size={15} className="text-[#B49A63]" />
+              <div className="flex items-center gap-2 bg-[#FFFAF4]/70 backdrop-blur-sm px-3.5 py-1.5 rounded-full border border-[#E8C9C9]/50 shadow-xs">
+                <CheckCircle2 size={15} className="text-[#E8D5A3]" />
                 <span>{isRTL ? 'تحكيم أدبي وفكري دقيق' : 'Rigorous Editorial Review'}</span>
               </div>
             </div>
@@ -141,9 +141,9 @@ function BrandValuesSection() {
   ];
 
   return (
-    <section className="py-14 bg-[#EDE5D4]/60 border-y border-[#D6C6A8]/70">
+    <section className="py-14 bg-[#F9EDE8]/60 border-y border-[#E8C9C9]/70">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse divide-[#D6C6A8]/60">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse divide-[#E8C9C9]/60">
           {values.map((item, idx) => (
             <motion.div
               key={idx}
@@ -155,16 +155,16 @@ function BrandValuesSection() {
             >
               {/* Circular Antique-Gold Outlined Icon */}
               <div 
-                className="w-14 h-14 rounded-full flex items-center justify-center flex-shrink-0 text-[#B49A63] bg-[#FFFDF7] border-2 border-[#B49A63] shadow-sm"
+                className="w-14 h-14 rounded-full flex items-center justify-center flex-shrink-0 text-[#E8D5A3] bg-[#FFFAF4] border-2 border-[#E8D5A3] shadow-sm"
               >
                 {item.icon}
               </div>
 
               <div>
-                <h3 className="text-lg font-bold text-[#23432E] mb-1.5">
+                <h3 className="text-lg font-bold text-[#8B0025] mb-1.5">
                   {item.title}
                 </h3>
-                <p className="text-sm text-[#777363] leading-relaxed">
+                <p className="text-sm text-[#8B5A65] leading-relaxed">
                   {item.desc}
                 </p>
               </div>
@@ -190,17 +190,17 @@ function LatestPublicationsSection() {
   };
 
   return (
-    <section className="py-24 bg-[#F5F0E3] relative">
+    <section className="py-24 bg-[#FDF8F0] relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 font-arabic">
 
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold text-[#B49A63] tracking-widest uppercase mb-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#B49A63]" />
+            <div className="flex items-center gap-2 text-xs font-bold text-[#E8D5A3] tracking-widest uppercase mb-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#E8D5A3]" />
               <span>{isRTL ? 'إصدارات جديدة' : 'New Arrivals'}</span>
             </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#23432E] tracking-tight">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#8B0025] tracking-tight">
               {isRTL ? 'أحدث إصداراتنا' : 'Latest Publications'}
             </h2>
           </div>
@@ -208,7 +208,7 @@ function LatestPublicationsSection() {
           <div className="flex items-center gap-4">
             <Link href="/store">
               <motion.span
-                className="inline-flex items-center gap-2 text-sm font-bold text-[#23432E] hover:text-[#B49A63] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 text-sm font-bold text-[#8B0025] hover:text-[#E8D5A3] transition-colors cursor-pointer"
                 whileHover={{ x: isRTL ? -4 : 4 }}
               >
                 <span>{isRTL ? 'استكشف جميع الإصدارات' : 'View All Publications'}</span>
@@ -220,14 +220,14 @@ function LatestPublicationsSection() {
             <div className="hidden sm:flex items-center gap-2">
               <button
                 onClick={() => scroll(isRTL ? 'right' : 'left')}
-                className="w-10 h-10 rounded-full border border-[#D6C6A8] bg-[#FFFDF7] text-[#263A2C] hover:border-[#B49A63] hover:text-[#B49A63] flex items-center justify-center transition-colors shadow-sm"
+                className="w-10 h-10 rounded-full border border-[#E8C9C9] bg-[#FFFAF4] text-[#3D0010] hover:border-[#E8D5A3] hover:text-[#E8D5A3] flex items-center justify-center transition-colors shadow-sm"
                 aria-label="Previous"
               >
                 <ChevronRight size={18} />
               </button>
               <button
                 onClick={() => scroll(isRTL ? 'left' : 'right')}
-                className="w-10 h-10 rounded-full border border-[#D6C6A8] bg-[#FFFDF7] text-[#263A2C] hover:border-[#B49A63] hover:text-[#B49A63] flex items-center justify-center transition-colors shadow-sm"
+                className="w-10 h-10 rounded-full border border-[#E8C9C9] bg-[#FFFAF4] text-[#3D0010] hover:border-[#E8D5A3] hover:text-[#E8D5A3] flex items-center justify-center transition-colors shadow-sm"
                 aria-label="Next"
               >
                 <ChevronLeft size={18} />
@@ -251,7 +251,7 @@ function LatestPublicationsSection() {
               return (
                 <motion.div
                   key={book.id}
-                  className="flex-shrink-0 w-64 sm:w-72 bg-[#FFFDF7] rounded-3xl p-4 border border-[#D6C6A8] shadow-[0_8px_24px_-8px_rgba(35,67,46,0.08)] hover:shadow-[0_16px_36px_-10px_rgba(35,67,46,0.14)] hover:border-[#B49A63] transition-all duration-300 group flex flex-col justify-between"
+                  className="flex-shrink-0 w-64 sm:w-72 bg-[#FFFAF4] rounded-3xl p-4 border border-[#E8C9C9] shadow-[0_8px_24px_-8px_rgba(35,67,46,0.08)] hover:shadow-[0_16px_36px_-10px_rgba(35,67,46,0.14)] hover:border-[#E8D5A3] transition-all duration-300 group flex flex-col justify-between"
                   initial={{ opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
@@ -260,7 +260,7 @@ function LatestPublicationsSection() {
                   <Link href={`/book/${book.id}`}>
                     <div className="cursor-pointer">
                       {/* Cover Image Container */}
-                      <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EDE5D4] mb-4 shadow-md group-hover:shadow-lg transition-shadow">
+                      <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#F9EDE8] mb-4 shadow-md group-hover:shadow-lg transition-shadow">
                         {book.cover_url ? (
                           <img
                             src={book.cover_url}
@@ -268,43 +268,43 @@ function LatestPublicationsSection() {
                             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center bg-[#EDE5D4] text-[#B49A63]">
+                          <div className="w-full h-full flex items-center justify-center bg-[#F9EDE8] text-[#E8D5A3]">
                             <BookOpen size={40} />
                           </div>
                         )}
 
                         {/* Price Badge */}
-                        <div className={`absolute top-3 ${isRTL ? 'right-3' : 'left-3'} px-3 py-1 rounded-full bg-[#FFFDF7]/95 backdrop-blur-sm border border-[#D6C6A8] text-xs font-bold text-[#23432E] shadow-sm`}>
+                        <div className={`absolute top-3 ${isRTL ? 'right-3' : 'left-3'} px-3 py-1 rounded-full bg-[#FFFAF4]/95 backdrop-blur-sm border border-[#E8C9C9] text-xs font-bold text-[#8B0025] shadow-sm`}>
                           {book.price} ج.م
                         </div>
                       </div>
 
                       {/* Genre Tag */}
-                      <span className="text-[11px] font-bold text-[#B49A63] uppercase tracking-wider block mb-1">
+                      <span className="text-[11px] font-bold text-[#E8D5A3] uppercase tracking-wider block mb-1">
                         {book.genre_ar || book.genre || 'أدب'}
                       </span>
 
                       {/* Title */}
-                      <h3 className="font-bold text-base text-[#23432E] line-clamp-1 mb-1 group-hover:text-[#B49A63] transition-colors">
+                      <h3 className="font-bold text-base text-[#8B0025] line-clamp-1 mb-1 group-hover:text-[#E8D5A3] transition-colors">
                         {title}
                       </h3>
 
                       {/* Author */}
-                      <p className="text-xs text-[#777363] mb-4">
+                      <p className="text-xs text-[#8B5A65] mb-4">
                         {author || 'دار الرحاب'}
                       </p>
                     </div>
                   </Link>
 
                   {/* Card Action Link */}
-                  <div className="pt-3 border-t border-[#D6C6A8]/40 flex items-center justify-between text-xs font-bold text-[#23432E]">
+                  <div className="pt-3 border-t border-[#E8C9C9]/40 flex items-center justify-between text-xs font-bold text-[#8B0025]">
                     <Link href={`/book/${book.id}`}>
-                      <span className="hover:text-[#B49A63] transition-colors cursor-pointer flex items-center gap-1.5">
-                        <Eye size={14} className="text-[#B49A63]" />
+                      <span className="hover:text-[#E8D5A3] transition-colors cursor-pointer flex items-center gap-1.5">
+                        <Eye size={14} className="text-[#E8D5A3]" />
                         <span>{isRTL ? 'تفاصيل الكتاب' : 'View Details'}</span>
                       </span>
                     </Link>
-                    <span className="text-[#B49A63]">✦</span>
+                    <span className="text-[#E8D5A3]">✦</span>
                   </div>
                 </motion.div>
               );
@@ -312,10 +312,10 @@ function LatestPublicationsSection() {
           ) : (
             // Placeholder skeletons
             Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="flex-shrink-0 w-64 sm:w-72 bg-[#FFFDF7] rounded-3xl p-4 border border-[#D6C6A8] animate-pulse">
-                <div className="aspect-[3/4] rounded-2xl bg-[#EDE5D4] mb-4" />
-                <div className="h-4 bg-[#EDE5D4] rounded w-3/4 mb-2" />
-                <div className="h-3 bg-[#EDE5D4] rounded w-1/2" />
+              <div key={i} className="flex-shrink-0 w-64 sm:w-72 bg-[#FFFAF4] rounded-3xl p-4 border border-[#E8C9C9] animate-pulse">
+                <div className="aspect-[3/4] rounded-2xl bg-[#F9EDE8] mb-4" />
+                <div className="h-4 bg-[#F9EDE8] rounded w-3/4 mb-2" />
+                <div className="h-3 bg-[#F9EDE8] rounded w-1/2" />
               </div>
             ))
           )}
@@ -358,13 +358,13 @@ function PublishingCategoriesSection() {
   ];
 
   return (
-    <section className="py-20 bg-[#EDE5D4]/40 border-t border-[#D6C6A8]/60">
+    <section className="py-20 bg-[#F9EDE8]/40 border-t border-[#E8C9C9]/60">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 font-arabic">
         <div className="text-center max-w-2xl mx-auto mb-14">
-          <span className="text-xs font-bold text-[#B49A63] uppercase tracking-widest block mb-2">
+          <span className="text-xs font-bold text-[#E8D5A3] uppercase tracking-widest block mb-2">
             {isRTL ? 'أبواب المعرفة' : 'Domains of Knowledge'}
           </span>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-[#23432E]">
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-[#8B0025]">
             {isRTL ? 'تصنيفات النشر في دار الرحاب' : 'Publishing Categories'}
           </h2>
         </div>
@@ -373,23 +373,23 @@ function PublishingCategoriesSection() {
           {categories.map((cat, idx) => (
             <Link key={idx} href={`/store?genre=${cat.genre}`}>
               <motion.div
-                className="bg-[#FFFDF7] p-8 rounded-3xl border border-[#D6C6A8] hover:border-[#B49A63] shadow-sm hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between h-full group"
+                className="bg-[#FFFAF4] p-8 rounded-3xl border border-[#E8C9C9] hover:border-[#E8D5A3] shadow-sm hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between h-full group"
                 whileHover={{ y: -5 }}
               >
                 <div>
                   <div className="text-3xl mb-4 group-hover:scale-110 transition-transform">
                     {cat.icon}
                   </div>
-                  <h3 className="font-bold text-lg text-[#23432E] mb-2 group-hover:text-[#B49A63] transition-colors">
+                  <h3 className="font-bold text-lg text-[#8B0025] mb-2 group-hover:text-[#E8D5A3] transition-colors">
                     {cat.title}
                   </h3>
-                  <p className="text-sm text-[#777363] leading-relaxed">
+                  <p className="text-sm text-[#8B5A65] leading-relaxed">
                     {cat.desc}
                   </p>
                 </div>
-                <div className="mt-6 pt-4 border-t border-[#D6C6A8]/40 flex items-center justify-between text-xs font-bold text-[#23432E]">
+                <div className="mt-6 pt-4 border-t border-[#E8C9C9]/40 flex items-center justify-between text-xs font-bold text-[#8B0025]">
                   <span>{isRTL ? 'تصفح القسم' : 'Browse'}</span>
-                  {isRTL ? <ArrowLeft size={14} className="text-[#B49A63]" /> : <ArrowRight size={14} className="text-[#B49A63]" />}
+                  {isRTL ? <ArrowLeft size={14} className="text-[#E8D5A3]" /> : <ArrowRight size={14} className="text-[#E8D5A3]" />}
                 </div>
               </motion.div>
             </Link>
@@ -407,21 +407,21 @@ function AuthorsSection() {
   const authors = (authorsData ?? []).slice(0, 6);
 
   return (
-    <section className="py-24 bg-[#F5F0E3]">
+    <section className="py-24 bg-[#FDF8F0]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 font-arabic">
         
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-14 gap-6">
           <div>
-            <span className="text-xs font-bold text-[#B49A63] tracking-widest uppercase block mb-2">
+            <span className="text-xs font-bold text-[#E8D5A3] tracking-widest uppercase block mb-2">
               {isRTL ? 'نخبة الفكر والأدب' : 'Literary Minds'}
             </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#23432E]">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#8B0025]">
               {isRTL ? 'مؤلفو دار الرحاب' : 'Featured Authors'}
             </h2>
           </div>
 
           <Link href="/authors">
-            <span className="inline-flex items-center gap-2 text-sm font-bold text-[#23432E] hover:text-[#B49A63] transition-colors cursor-pointer">
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-[#8B0025] hover:text-[#E8D5A3] transition-colors cursor-pointer">
               <span>{isRTL ? 'عرض جميع المؤلفين' : 'View All Authors'}</span>
               {isRTL ? <ArrowLeft size={16} /> : <ArrowRight size={16} />}
             </span>
@@ -435,11 +435,11 @@ function AuthorsSection() {
               return (
                 <Link key={author.id} href={`/authors/${author.id}`}>
                   <motion.div
-                    className="bg-[#FFFDF7] p-5 rounded-3xl border border-[#D6C6A8] hover:border-[#B49A63] text-center shadow-sm hover:shadow-md transition-all cursor-pointer group"
+                    className="bg-[#FFFAF4] p-5 rounded-3xl border border-[#E8C9C9] hover:border-[#E8D5A3] text-center shadow-sm hover:shadow-md transition-all cursor-pointer group"
                     whileHover={{ y: -4 }}
                   >
                     {/* Author Avatar with Antique-Gold Ring */}
-                    <div className="relative w-24 h-24 mx-auto mb-4 rounded-full overflow-hidden p-1 border-2 border-[#B49A63] bg-[#EDE5D4]">
+                    <div className="relative w-24 h-24 mx-auto mb-4 rounded-full overflow-hidden p-1 border-2 border-[#E8D5A3] bg-[#F9EDE8]">
                       {author.photo_url ? (
                         <img
                           src={author.photo_url}
@@ -447,16 +447,16 @@ function AuthorsSection() {
                           className="w-full h-full object-cover rounded-full group-hover:scale-105 transition-transform"
                         />
                       ) : (
-                        <div className="w-full h-full rounded-full flex items-center justify-center font-bold text-xl text-[#23432E] bg-[#D6C6A8]">
+                        <div className="w-full h-full rounded-full flex items-center justify-center font-bold text-xl text-[#8B0025] bg-[#E8C9C9]">
                           {name[0] || 'أ'}
                         </div>
                       )}
                     </div>
 
-                    <h4 className="font-bold text-sm text-[#23432E] group-hover:text-[#B49A63] transition-colors line-clamp-1 mb-1">
+                    <h4 className="font-bold text-sm text-[#8B0025] group-hover:text-[#E8D5A3] transition-colors line-clamp-1 mb-1">
                       {name}
                     </h4>
-                    <span className="text-[11px] text-[#777363]">
+                    <span className="text-[11px] text-[#8B5A65]">
                       {author.nationality || (isRTL ? 'كاتب وأديب' : 'Author')}
                     </span>
                   </motion.div>
@@ -465,9 +465,9 @@ function AuthorsSection() {
             })
           ) : (
             Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="bg-[#FFFDF7] p-5 rounded-3xl border border-[#D6C6A8] text-center animate-pulse">
-                <div className="w-20 h-20 rounded-full bg-[#EDE5D4] mx-auto mb-3" />
-                <div className="h-3 bg-[#EDE5D4] rounded w-3/4 mx-auto" />
+              <div key={i} className="bg-[#FFFAF4] p-5 rounded-3xl border border-[#E8C9C9] text-center animate-pulse">
+                <div className="w-20 h-20 rounded-full bg-[#F9EDE8] mx-auto mb-3" />
+                <div className="h-3 bg-[#F9EDE8] rounded w-3/4 mx-auto" />
               </div>
             ))
           )}
@@ -483,23 +483,23 @@ function CTASection() {
   const { isRTL } = useLanguage();
 
   return (
-    <section className="py-20 bg-[#F5F0E3]">
+    <section className="py-20 bg-[#FDF8F0]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 font-arabic">
         <div 
-          className="relative rounded-[2.5rem] overflow-hidden p-10 sm:p-16 text-center text-[#FFFDF7] shadow-2xl border border-[#B49A63]"
+          className="relative rounded-[2.5rem] overflow-hidden p-10 sm:p-16 text-center text-[#FFFAF4] shadow-2xl border border-[#E8D5A3]"
           style={{
-            backgroundColor: '#23432E',
-            backgroundImage: 'radial-gradient(ellipse at 50% 0%, rgba(180, 154, 99, 0.25) 0%, transparent 70%)',
+            backgroundColor: '#8B0025',
+            backgroundImage: 'radial-gradient(ellipse at 50% 0%, rgba(232, 213, 163, 0.25) 0%, transparent 70%)',
           }}
         >
           {/* Subtle Decorative Golden Embellishment */}
-          <div className="text-2xl text-[#B49A63] mb-4">✦ ✦ ✦</div>
+          <div className="text-2xl text-[#E8D5A3] mb-4">✦ ✦ ✦</div>
 
           <h2 className="text-3xl sm:text-5xl font-extrabold leading-tight max-w-2xl mx-auto mb-6">
             {isRTL ? 'انشر كتابك مع دار الرحاب' : 'Publish Your Work with Dar Al-Rehab'}
           </h2>
 
-          <p className="text-base sm:text-lg text-[#D6C6A8] max-w-2xl mx-auto leading-relaxed mb-10">
+          <p className="text-base sm:text-lg text-[#E8C9C9] max-w-2xl mx-auto leading-relaxed mb-10">
             {isRTL
               ? 'نرافق فكرتك بعناية فائقة، من مرحلة التدقيق والتحرير والتصميم الفني الفاخر، حتى تصل إلى أرفف المكتبات وأيدي القراء في كافة أرجاء الوطن العربي.'
               : 'From editorial refinement and luxury typography to worldwide distribution, we champion your literary voice with enduring distinction.'}
@@ -508,7 +508,7 @@ function CTASection() {
           <div className={`flex flex-wrap items-center justify-center gap-4 ${isRTL ? 'flex-row' : ''}`}>
             <Link href="/auth">
               <motion.span
-                className="px-9 py-4 rounded-full font-bold text-sm bg-[#B49A63] text-[#193A28] hover:bg-[#C5AD7D] shadow-lg transition-all cursor-pointer inline-flex items-center gap-2"
+                className="px-9 py-4 rounded-full font-bold text-sm bg-[#E8D5A3] text-[#6B0020] hover:bg-[#F0E6C8] shadow-lg transition-all cursor-pointer inline-flex items-center gap-2"
                 whileHover={{ scale: 1.04, y: -2 }}
                 whileTap={{ scale: 0.98 }}
               >
@@ -519,7 +519,7 @@ function CTASection() {
 
             <Link href="/about#contact">
               <motion.span
-                className="px-8 py-4 rounded-full font-bold text-sm border border-[#D6C6A8] text-[#FFFDF7] hover:bg-[#193A28] transition-all cursor-pointer"
+                className="px-8 py-4 rounded-full font-bold text-sm border border-[#E8C9C9] text-[#FFFAF4] hover:bg-[#6B0020] transition-all cursor-pointer"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
               >
@@ -538,7 +538,7 @@ export function Homepage() {
   const { isRTL } = useLanguage();
 
   return (
-    <div className="min-h-screen bg-[#F5F0E3]">
+    <div className="min-h-screen bg-[#FDF8F0]">
       <SEO
         title={isRTL ? 'دار الرحاب للنشر والتوزيع — من رحاب الفكرة إلى خلود الحكاية' : 'Dar Al-Rehab Publishing House'}
         description={isRTL

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { uploadService, type UploadFolder } from '@/services/upload';
+import { ebookApi, type PurchaseFormat } from '@/services/ebook.api';
 import type { Database } from '@/lib/database.types';
 
 // Types derived from Database for convenience
@@ -236,64 +237,64 @@ export function useCreateOrder() {
   return useMutation({
     mutationFn: async (payload: {
       userId: string;
-      items: { bookId: string; quantity: number }[];
-      paymentMethod: string;
-      shippingAddress: string;
+      items: { bookId: string; quantity: number; format?: PurchaseFormat }[];
+      paymentMethod: 'instapay' | 'vodafone_cash' | 'paymob' | 'bank_transfer';
+      shippingAddress?: string;
       transactionId?: string;
+      phone?: string;
       notes?: string;
     }) => {
-      // SECURITY: Fetch current official prices from the database to prevent tampering
-      const bookIds = payload.items.map(i => i.bookId);
-      const { data: currentBooks, error: fetchErr } = await supabase
-        .from('books')
-        .select('id, price')
-        .in('id', bookIds);
-      
-      if (fetchErr || !currentBooks) throw new Error('Security: Failed to verify item pricing');
+      const normalizedItems = payload.items.map((item) => ({
+        bookId: item.bookId,
+        quantity: item.quantity,
+        format: (item.format || 'physical') as PurchaseFormat,
+      }));
 
-      // SECURITY: Calculate true total based on database prices, not frontend input
-      let validatedTotal = 0;
-      const validatedItems = payload.items.map(item => {
-        const book = (currentBooks as any[]).find(b => b.id === item.bookId);
-        if (!book) throw new Error('Security: Invalid book data in transaction');
-        validatedTotal += book.price * item.quantity;
-        return {
-          book_id: item.bookId,
-          quantity: item.quantity,
-          unit_price: book.price
-        };
+      const res = await ebookApi.createOrder({
+        items: normalizedItems,
+        paymentMethod: payload.paymentMethod,
+        shippingAddress: payload.shippingAddress,
+        transactionId: payload.transactionId,
+        phone: payload.phone,
+        notes: payload.notes,
       });
 
-      // Insert Order with validated data
-      const { data: order, error: orderErr } = await (supabase.from('orders') as any)
-        .insert({
-          user_id: payload.userId,
-          total_amount: validatedTotal,
-          payment_method: payload.paymentMethod,
-          shipping_address: payload.shippingAddress,
-          transaction_id: payload.transactionId,
-          notes: payload.notes,
-          status: 'pending',
-        })
-        .select()
-        .single();
-      
-      if (orderErr) throw orderErr;
-
-      // Insert Order Items with validated pricing
-      const orderItems = validatedItems.map(i => ({
-        ...i,
-        order_id: (order as any).id
-      }));
-      
-      const { error: itemsErr } = await supabase.from('order_items').insert(orderItems as any);
-      if (itemsErr) throw itemsErr;
-
-      return order;
+      return res.order;
     },
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ['orders', vars.userId] });
+      qc.invalidateQueries({ queryKey: ['admin', 'orders'] });
     },
+  });
+}
+
+// ── EBOOK LIBRARY & OWNERSHIP ───────────────────────────────────
+
+export function useMyEbookLibrary(userId: string | undefined) {
+  return useQuery({
+    queryKey: ['ebook-library', userId],
+    enabled: !!userId,
+    queryFn: () => ebookApi.getMyLibrary(),
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useBookOwnership(userId: string | undefined, bookId: string | undefined) {
+  return useQuery({
+    queryKey: ['ebook-ownership', userId, bookId],
+    enabled: !!userId && !!bookId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('ebook_ownership')
+        .select('id, status, revoked_at, granted_at')
+        .eq('user_id', userId!)
+        .eq('book_id', bookId!)
+        .eq('status', 'active')
+        .is('revoked_at', null)
+        .maybeSingle();
+      return data;
+    },
+    staleTime: 60 * 1000,
   });
 }
 
@@ -507,38 +508,15 @@ export function useUpsertBlogPost() {
 export function useUpdateOrderStatus() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      // 1. Update the order status
-      const { error: updateErr } = await (supabase.from('orders') as any).update({ status }).eq('id', id);
-      if (updateErr) throw updateErr;
-
-      // 2. SECURITY: If status is 'paid', unlock the content for the user
-      if (status === 'paid') {
-        // Fetch order owner and items
-        const { data: order, error: orderErr } = await supabase
-          .from('orders')
-          .select('user_id, order_items(book_id)')
-          .eq('id', id)
-          .single();
-        
-        if (orderErr || !order) throw new Error('Security: Failed to fetch order items for fulfillment');
-
-        const items = (order as any).order_items || [];
-        if (items.length > 0) {
-          const libraryGrants = items.map((item: any) => ({
-            user_id: (order as any).user_id,
-            book_id: item.book_id
-          }));
-
-          // Atomic Grant to User Library
-          const { error: grantErr } = await supabase.from('user_library').upsert(libraryGrants as any, { onConflict: 'user_id,book_id' });
-          if (grantErr) throw grantErr;
-        }
-      }
+    mutationFn: async ({ id, status, providerRef }: { id: string; status: string; providerRef?: string }) => {
+      return ebookApi.updateOrderStatus(id, status, providerRef);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin', 'orders'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'ebook-analytics'] });
       qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['ebook-library'] });
+      qc.invalidateQueries({ queryKey: ['ebook-ownership'] });
     },
   });
 }
