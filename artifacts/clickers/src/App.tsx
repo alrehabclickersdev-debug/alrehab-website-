@@ -12,7 +12,6 @@ import { CartDrawer } from "@/components/CartDrawer";
 import { ProtectedRoute } from "@/lib/security";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { HealthProvider } from "@/contexts/HealthContext";
-import { CyberSimulationOverlay } from "@/components/CyberSimulationOverlay";
 
 // Lazy Loaded Public Pages
 const Homepage = lazy(() => import("@/pages/Homepage").then(m => ({ default: m.Homepage })));
@@ -177,7 +176,6 @@ function App() {
                   <ScrollToTop />
                   <AppRoutes />
                 </WouterRouter>
-                <CyberSimulationOverlay />
                 <Toaster />
               </HealthProvider>
             </LanguageProvider>
