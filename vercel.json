@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "buildCommand": "cd artifacts/clickers && pnpm build",
+  "buildCommand": "cd artifacts/api-server && pnpm build && cd ../clickers && pnpm build",
   "installCommand": "pnpm install",
   "framework": "vite",
   "outputDirectory": "artifacts/clickers/dist",
