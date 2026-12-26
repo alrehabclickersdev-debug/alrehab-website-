@@ -1,0 +1,237 @@
+/* ==========================================================================
+   CINEMATIC CYBERSECURITY SIMULATION — STRICTLY SCOPED TO .cyber-sim-root
+   Zero global selectors; zero interference with Dar Al-Rehab website CSS.
+   ========================================================================== */
+
+.cyber-sim-root {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background-color: #020403;
+  color: #4ade80;
+  font-family: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', 'Liberation Mono', Menlo, monospace;
+  overflow-x: hidden;
+  overflow-y: auto;
+  isolation: isolate;
+  direction: ltr;
+  text-align: left;
+  animation: cyber-sim-boot-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cyber-sim-root * {
+  box-sizing: border-box;
+  border-color: rgba(34, 197, 94, 0.25);
+}
+
+/* Override Dar Al-Rehab global base heading styles safely inside overlay only */
+.cyber-sim-root h1,
+.cyber-sim-root h2,
+.cyber-sim-root h3,
+.cyber-sim-root h4 {
+  font-family: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', 'Liberation Mono', Menlo, monospace;
+  color: inherit;
+}
+
+/* Binary Rain Canvas */
+.cyber-sim-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.48;
+}
+
+/* Subtle CRT Scanlines & Radial Vignette */
+.cyber-sim-scanlines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0) 50%,
+      rgba(0, 0, 0, 0.34) 50%
+    ),
+    radial-gradient(
+      ellipse at center,
+      rgba(0, 20, 10, 0.05) 35%,
+      rgba(0, 0, 0, 0.88) 100%
+    );
+  background-size: 100% 4px, 100% 100%;
+}
+
+/* Animated Horizontal Radar Sweep */
+.cyber-sim-sweep {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 120px;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(34, 197, 94, 0.09) 50%,
+    transparent
+  );
+  animation: cyber-sim-sweep-move 4.8s linear infinite;
+}
+
+/* Subtle Tactical Micro-Grid */
+.cyber-sim-grid {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image:
+    linear-gradient(rgba(34, 197, 94, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 197, 94, 0.05) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Screen Glitch Burst State */
+.cyber-sim-glitch-active {
+  animation: cyber-sim-glitch 0.28s steps(2, end) infinite;
+}
+
+/* Digital Distortion Transition Into Reveal */
+.cyber-sim-distort-transition {
+  animation: cyber-sim-distort 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Final Digital Dissolve Exit */
+.cyber-sim-exiting {
+  animation: cyber-sim-dissolve-out 0.75s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  pointer-events: none;
+}
+
+.cyber-sim-cursor {
+  display: inline-block;
+  width: 0.58em;
+  height: 1.05em;
+  vertical-align: -0.15em;
+  margin-left: 4px;
+  background-color: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.8);
+  animation: cyber-sim-blink 0.85s steps(1, end) infinite;
+}
+
+.cyber-sim-alert-pulse {
+  animation: cyber-sim-alert-glow 1.35s ease-in-out infinite;
+}
+
+.cyber-sim-terminal-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.cyber-sim-terminal-scroll::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.3);
+}
+.cyber-sim-terminal-scroll::-webkit-scrollbar-thumb {
+  background: rgba(74, 222, 128, 0.35);
+  border-radius: 3px;
+}
+
+@keyframes cyber-sim-boot-in {
+  0% {
+    opacity: 0;
+    filter: brightness(1.8) contrast(1.4);
+  }
+  100% {
+    opacity: 1;
+    filter: brightness(1) contrast(1);
+  }
+}
+
+@keyframes cyber-sim-sweep-move {
+  0% {
+    top: -140px;
+  }
+  100% {
+    top: 105vh;
+  }
+}
+
+@keyframes cyber-sim-blink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes cyber-sim-alert-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.35), 0 0 18px rgba(239, 68, 68, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.78), 0 0 28px rgba(239, 68, 68, 0.35);
+  }
+}
+
+@keyframes cyber-sim-glitch {
+  0% {
+    transform: translate(0, 0);
+    filter: hue-rotate(0deg);
+  }
+  25% {
+    transform: translate(-2px, 1px) skewX(-0.6deg);
+    filter: drop-shadow(2px 0 0 rgba(239, 68, 68, 0.55)) drop-shadow(-2px 0 0 rgba(34, 197, 94, 0.55));
+  }
+  50% {
+    transform: translate(2px, -1px) skewX(0.5deg);
+    filter: contrast(1.18);
+  }
+  75% {
+    transform: translate(-1px, 0);
+    filter: drop-shadow(-2px 0 0 rgba(239, 68, 68, 0.45));
+  }
+  100% {
+    transform: translate(0, 0);
+    filter: none;
+  }
+}
+
+@keyframes cyber-sim-distort {
+  0% {
+    opacity: 1;
+    transform: scale(1) skewX(0deg);
+    filter: brightness(1) contrast(1);
+  }
+  30% {
+    opacity: 0.85;
+    transform: scale(1.015, 0.985) skewX(2.5deg);
+    filter: brightness(1.7) contrast(1.6) drop-shadow(4px 0 0 rgba(239, 68, 68, 0.7));
+  }
+  60% {
+    opacity: 0.95;
+    transform: scale(0.99, 1.02) skewX(-1.5deg);
+    filter: brightness(1.4) contrast(1.4);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) skewX(0deg);
+    filter: brightness(1) contrast(1);
+  }
+}
+
+@keyframes cyber-sim-dissolve-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px) brightness(1);
+  }
+  45% {
+    opacity: 0.72;
+    transform: scale(1.01);
+    filter: blur(2px) brightness(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.025);
+    filter: blur(8px) brightness(1.4);
+  }
+}
